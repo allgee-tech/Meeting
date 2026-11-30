@@ -14,9 +14,101 @@
   <link rel="stylesheet" href="/overrides.css">
   <link rel="stylesheet" href="/design-system.css">
   <link rel="stylesheet" href="/meeting.css">
+  <link rel="stylesheet" href="/welcome.css">
 </head>
 <body>
   <div id="toast-region" class="toast-region" aria-live="polite" aria-atomic="true"></div>
+
+  <main id="welcome-view" class="welcome-page" aria-labelledby="welcome-title" hidden>
+    <header class="welcome-nav">
+      <a class="welcome-brand" href="/" aria-label="Meeting home">
+        <img src="/assets/meeting-logo.png" alt="Meeting" width="1536" height="1024">
+      </a>
+      <nav class="welcome-nav-actions" aria-label="Welcome navigation">
+        <a class="welcome-nav-link" href="#welcome-features">Explore Meeting</a>
+        <button class="theme-toggle welcome-theme-toggle" type="button" data-theme-toggle aria-label="Toggle light and dark themes" aria-pressed="false"><span class="theme-toggle-icon" data-theme-icon aria-hidden="true">☼</span><span class="theme-toggle-label" data-theme-label>Light</span></button>
+        <button class="button welcome-sign-in" type="button" data-welcome-auth="login">Sign in</button>
+      </nav>
+    </header>
+
+    <section class="welcome-hero-section" data-parallax-section aria-labelledby="welcome-title">
+      <div class="welcome-scene" aria-hidden="true">
+        <div class="welcome-scene-glow" data-parallax-speed="-0.12"></div>
+        <div class="welcome-scene-grid" data-parallax-speed="0.06"></div>
+        <div class="welcome-orbit welcome-orbit-back" data-parallax-speed="0.18"></div>
+        <div class="welcome-orbit welcome-orbit-front" data-parallax-speed="-0.13"></div>
+        <span class="welcome-scene-star star-one" data-parallax-speed="0.24"></span>
+        <span class="welcome-scene-star star-two" data-parallax-speed="-0.2"></span>
+      </div>
+      <div class="welcome-hero-inner">
+        <div class="welcome-copy">
+          <p class="welcome-eyebrow"><span></span> VIDEO, IDEAS, AND EVERYONE IN THE ROOM</p>
+          <h1 id="welcome-title">The best work<br>happens <em>together.</em></h1>
+          <p class="welcome-lede">Clear video. Shared thinking. A little more room to make progress.</p>
+          <div class="welcome-hero-actions">
+            <button class="button welcome-primary-action" type="button" data-welcome-auth="register">Create your space <span aria-hidden="true">↗</span></button>
+            <button class="button welcome-secondary-action" type="button" data-welcome-auth="guest">Join a meeting <span aria-hidden="true">→</span></button>
+          </div>
+          <p class="welcome-assurance"><span aria-hidden="true">✦</span> Meet by link or room code, with or without an account.</p>
+        </div>
+
+        <div class="welcome-visual" aria-hidden="true">
+          <div class="welcome-visual-halo" data-parallax-speed="-0.17"></div>
+          <div class="welcome-orbit-mark" data-parallax-speed="0.11"><span></span></div>
+          <div class="welcome-logo-card" data-parallax-speed="-0.08">
+            <img src="/assets/meeting-logo.png" alt="" width="1536" height="1024">
+          </div>
+          <div class="welcome-feature-chip chip-video" data-parallax-speed="0.22"><span class="chip-icon chip-camera" aria-hidden="true"></span><span><strong>Face to face</strong><small>Make the moment count</small></span></div>
+          <div class="welcome-feature-chip chip-shared" data-parallax-speed="-0.15"><span class="chip-icon chip-board" aria-hidden="true"></span><span><strong>Think together</strong><small>Chat · files · whiteboard</small></span></div>
+          <div class="welcome-visual-caption" data-parallax-speed="0.08"><span class="caption-dot"></span> One room for the whole conversation</div>
+        </div>
+      </div>
+      <a class="welcome-scroll-cue" href="#welcome-features"><span aria-hidden="true"></span> Scroll to explore</a>
+    </section>
+
+    <section id="welcome-features" class="welcome-features-section" data-parallax-section aria-labelledby="welcome-features-title">
+      <div class="welcome-section-glow" data-parallax-speed="-0.11" aria-hidden="true"></div>
+      <div class="welcome-section-heading">
+        <p class="welcome-eyebrow"><span></span> A MORE NATURAL WAY TO MEET</p>
+        <h2 id="welcome-features-title">Everything a good<br>conversation <em>needs.</em></h2>
+        <p>Keep the people, ideas, and follow-through together in one shared space.</p>
+      </div>
+      <div class="welcome-feature-grid">
+        <article class="welcome-feature-card feature-video-card" data-parallax-speed="0.035">
+          <div class="feature-art feature-art-video" aria-hidden="true"><span class="feature-video-window"><i></i><i></i><i></i><b></b></span><span class="feature-art-glow"></span></div>
+          <div class="feature-copy"><span class="feature-index">01 / BE PRESENT</span><h3>Video that feels close</h3><p>Meet face to face, keep your controls close, and focus on the conversation.</p></div>
+        </article>
+        <article class="welcome-feature-card feature-ideas-card" data-parallax-speed="-0.045">
+          <div class="feature-art feature-art-ideas" aria-hidden="true"><span class="idea-note note-one"></span><span class="idea-note note-two"></span><span class="idea-line"></span><span class="idea-dot"></span></div>
+          <div class="feature-copy"><span class="feature-index">02 / THINK TOGETHER</span><h3>Ideas have a place</h3><p>Share a whiteboard, send a message, or pass a file without leaving the room.</p></div>
+        </article>
+        <article class="welcome-feature-card feature-join-card" data-parallax-speed="0.03">
+          <div class="feature-art feature-art-join" aria-hidden="true"><span class="join-link-icon">↗</span><span class="join-line join-line-one"></span><span class="join-line join-line-two"></span><span class="join-avatar"></span></div>
+          <div class="feature-copy"><span class="feature-index">03 / MAKE IT EASY</span><h3>Join in your own way</h3><p>Start with an account or step into a room as a guest using its link or code.</p></div>
+        </article>
+      </div>
+    </section>
+
+    <section class="welcome-closing-section" data-parallax-section aria-labelledby="welcome-closing-title">
+      <div class="closing-orb closing-orb-one" data-parallax-speed="-0.16" aria-hidden="true"></div>
+      <div class="closing-orb closing-orb-two" data-parallax-speed="0.12" aria-hidden="true"></div>
+      <div class="welcome-closing-card">
+        <p class="welcome-eyebrow"><span></span> MAKE ROOM FOR WHAT'S NEXT</p>
+        <h2 id="welcome-closing-title">Your next good<br>conversation starts <em>here.</em></h2>
+        <p>Bring your people together and make the time count.</p>
+        <div class="welcome-hero-actions">
+          <button class="button welcome-primary-action" type="button" data-welcome-auth="register">Get started <span aria-hidden="true">↗</span></button>
+          <button class="button welcome-secondary-action" type="button" data-welcome-auth="guest">Join a room <span aria-hidden="true">→</span></button>
+        </div>
+      </div>
+    </section>
+
+    <footer class="welcome-footer">
+      <a href="/" class="welcome-footer-brand"><span class="brand-mark"><span></span><span></span><span></span></span> Meeting</a>
+      <span>Made for the moments that matter.</span>
+      <button id="welcome-privacy" type="button">Privacy &amp; security</button>
+    </footer>
+  </main>
 
   <main id="auth-view" class="auth-shell" hidden>
     <section class="auth-art" aria-label="Meeting introduction">
@@ -40,11 +132,12 @@
     </section>
 
     <section class="auth-panel">
+      <button class="auth-back-home" id="auth-back-home" type="button">← Meeting home</button>
       <div class="auth-panel-top"><span id="auth-top-label">Already have an account?</span><button class="text-button" id="auth-mode-toggle" type="button">Sign in</button><button class="theme-toggle" type="button" data-theme-toggle aria-label="Toggle light and dark themes" aria-pressed="false"><span class="theme-toggle-icon" data-theme-icon aria-hidden="true">☼</span><span class="theme-toggle-label" data-theme-label>Light</span></button></div>
       <div class="auth-card-wrap">
         <div class="auth-heading">
           <div class="eyebrow"><span class="eyebrow-dot"></span> YOUR SPACE IS READY</div>
-          <h2 id="auth-title">Create your account</h2>
+          <h2 id="auth-title" tabindex="-1">Create your account</h2>
           <p id="auth-subtitle">Start making room for better conversations.</p>
         </div>
         <p id="auth-status" class="auth-status" role="status" hidden></p>

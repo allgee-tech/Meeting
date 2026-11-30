@@ -1,5 +1,6 @@
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
+let updateWelcomeParallax = () => {};
 const state = {
   user: null, csrfToken: '', authMode: 'register', currentPage: 'home', room: null, socket: null,
   resetToken: '',
@@ -40,9 +41,24 @@ async function api(path, options = {}) {
 }
 
 function showAuth(mode = 'register') {
+  $('#welcome-view').hidden = true;
   $('#auth-view').hidden = false;
   $('#app-view').hidden = true;
   setAuthMode(mode);
+  updateAuthVideo();
+  window.scrollTo(0, 0);
+  updateWelcomeParallax();
+  requestAnimationFrame(() => $('#auth-title')?.focus({ preventScroll: true }));
+}
+
+function showWelcome(focus = false) {
+  $('#welcome-view').hidden = false;
+  $('#auth-view').hidden = true;
+  $('#app-view').hidden = true;
+  updateAuthVideo();
+  window.scrollTo(0, 0);
+  updateWelcomeParallax();
+  if (focus) requestAnimationFrame(() => $('#welcome-title')?.focus({ preventScroll: true }));
 }
 
 function pageFromPath() {
@@ -50,9 +66,22 @@ function pageFromPath() {
   return route === '/admin' || route === '/admin/setup' ? 'admin' : 'home';
 }
 
+function updateAuthVideo(reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)')) {
+  const video = $('.auth-art-video');
+  if (!video) return;
+  if ($('#auth-view').hidden || reducedMotion?.matches) {
+    video.pause();
+    return;
+  }
+  video.play()?.catch?.(() => {});
+}
+
 function showApp(page = pageFromPath()) {
+  $('#welcome-view').hidden = true;
   $('#auth-view').hidden = true;
   $('#app-view').hidden = false;
+  updateAuthVideo();
+  updateWelcomeParallax();
   $('#profile-name').textContent = state.user.name;
   $('#profile-avatar').textContent = state.user.initials;
   $('#topbar-avatar').textContent = state.user.initials;
@@ -1295,7 +1324,8 @@ async function signOut(showToast = true) {
   if (state.room) teardownMeeting();
   state.socket?.disconnect(); state.socket = null;
   state.user = null; state.csrfToken = '';
-  showAuth();
+  history.replaceState(null, '', '/');
+  showWelcome(true);
   if (showToast) toast('You have signed out.');
 }
 
@@ -1303,6 +1333,18 @@ function attachEvents() {
   $$('[data-theme-toggle]').forEach((toggle) => {
     toggle.addEventListener('click', () => window.MeetingTheme?.toggle());
   });
+  $$('[data-welcome-auth]').forEach((button) => {
+    button.addEventListener('click', () => {
+      const intent = button.dataset.welcomeAuth;
+      showAuth(intent === 'login' ? 'login' : 'register');
+      if (intent === 'guest') requestAnimationFrame(() => $('#guest-name')?.focus({ preventScroll: false }));
+    });
+  });
+  $('#auth-back-home').addEventListener('click', () => {
+    history.replaceState(null, '', '/');
+    showWelcome(true);
+  });
+  $('#welcome-privacy').addEventListener('click', () => openModal('security-modal'));
   $('#auth-mode-toggle').addEventListener('click', () => {
     setAuthMode(state.authMode === 'register' ? 'login' : (state.authMode === 'login' ? 'register' : 'login'));
   });
@@ -1554,28 +1596,62 @@ function openProfile() {
   openModal('profile-modal');
 }
 
+function initWelcomeParallax() {
+  const root = $('#welcome-view');
+  if (!root) return () => {};
+  const layers = $$('[data-parallax-speed]', root);
+  const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+  let frame = 0;
+
+  const render = () => {
+    frame = 0;
+    if (root.hidden || reducedMotion?.matches) {
+      layers.forEach((layer) => layer.style.removeProperty('translate'));
+      return;
+    }
+    const centerY = window.innerHeight / 2;
+    layers.forEach((layer) => {
+      const section = layer.closest('[data-parallax-section]') || root;
+      const rect = section.getBoundingClientRect();
+      const speed = Number.parseFloat(layer.dataset.parallaxSpeed) || 0;
+      const distance = (centerY - (rect.top + rect.height / 2)) * speed;
+      const offset = Math.max(-130, Math.min(130, Math.round(distance)));
+      layer.style.translate = `0 ${offset}px`;
+    });
+  };
+
+  const schedule = () => {
+    if (!frame) frame = window.requestAnimationFrame(render);
+  };
+
+  window.addEventListener('scroll', schedule, { passive: true });
+  window.addEventListener('resize', schedule);
+  if (reducedMotion?.addEventListener) reducedMotion.addEventListener('change', schedule);
+  else reducedMotion?.addListener?.(schedule);
+  schedule();
+  return schedule;
+}
+
 async function init() {
   window.MeetingTheme?.sync();
   attachEvents();
+  updateWelcomeParallax = initWelcomeParallax();
   const authVideo = $('.auth-art-video');
   const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
-  if (authVideo && reducedMotion) {
-    const syncAuthVideo = () => {
-      if (reducedMotion.matches) {
-        authVideo.pause();
-        return;
-      }
-      authVideo.play()?.catch?.(() => {});
-    };
+  if (authVideo) {
+    const syncAuthVideo = () => updateAuthVideo(reducedMotion);
     syncAuthVideo();
-    if (reducedMotion.addEventListener) reducedMotion.addEventListener('change', syncAuthVideo);
-    else reducedMotion.addListener?.(syncAuthVideo);
+    if (reducedMotion?.addEventListener) reducedMotion.addEventListener('change', syncAuthVideo);
+    else reducedMotion?.addListener?.(syncAuthVideo);
   }
   const query = new URLSearchParams(location.search);
   const linkToken = new URLSearchParams(location.hash.replace(/^#/, ''));
   const verificationToken = query.get('verify') || linkToken.get('verify');
   const resetToken = query.get('reset') || linkToken.get('reset');
   const roomCode = query.get('room');
+  const route = location.pathname.replace(/\/+$/, '').toLowerCase();
+  const welcomeRoute = route === '' || route === '/index.html';
+  if (welcomeRoute && !verificationToken && !resetToken && !roomCode) showWelcome();
   if (verificationToken) {
     history.replaceState(null, '', '/');
     showAuth('login');
@@ -1598,9 +1674,13 @@ async function init() {
     if (roomCode) { history.replaceState(null, '', '/'); await joinRoom(roomCode); }
   } catch {
     const adminRoute = pageFromPath() === 'admin';
-    showAuth(adminRoute ? 'login' : 'register');
-    if (adminRoute) setAuthStatus('Sign in with an authorized admin account to open the dashboard.');
-    if (roomCode) $('#guest-room-code').value = roomCode.toUpperCase();
+    if (adminRoute || roomCode || !welcomeRoute) {
+      showAuth(adminRoute ? 'login' : 'register');
+      if (adminRoute) setAuthStatus('Sign in with an authorized admin account to open the dashboard.');
+      if (roomCode) $('#guest-room-code').value = roomCode.toUpperCase();
+    } else if ($('#welcome-view').hidden && $('#auth-view').hidden) {
+      showWelcome();
+    }
   }
 }
 
