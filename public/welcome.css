@@ -61,11 +61,11 @@ html[data-theme="dark"] {
   width: 122px;
   height: 82px;
   place-items: center;
-  overflow: hidden;
-  border: 1px solid rgba(255, 255, 255, .82);
-  border-radius: 20px;
-  background: #fff;
-  box-shadow: 0 8px 28px rgba(21, 41, 93, .09);
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
 }
 
 .welcome-brand img {
@@ -389,22 +389,14 @@ html[data-theme="dark"] .welcome-scene-wash {
   width: min(88%, 520px);
   aspect-ratio: 1.52;
   place-items: center;
-  overflow: hidden;
-  border: 1px solid rgba(255, 255, 255, .94);
-  border-radius: 28px;
-  background: linear-gradient(145deg, rgba(255, 255, 255, .92), rgba(245, 249, 255, .84));
-  box-shadow: var(--welcome-shadow), inset 0 1px 0 #fff;
-  backdrop-filter: blur(14px) saturate(125%);
-  -webkit-backdrop-filter: blur(14px) saturate(125%);
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   rotate: -4deg;
-}
-
-.welcome-logo-card::before {
-  position: absolute;
-  inset: 12px;
-  border: 1px solid rgba(88, 101, 242, .1);
-  border-radius: 20px;
-  content: "";
 }
 
 .welcome-logo-card img {
@@ -413,6 +405,12 @@ html[data-theme="dark"] .welcome-scene-wash {
   height: 96%;
   object-fit: contain;
   filter: drop-shadow(0 12px 20px rgba(25, 56, 171, .13));
+}
+
+html[data-theme="dark"] .welcome-brand img,
+html[data-theme="dark"] .welcome-logo-card img,
+html[data-theme="dark"] .brand-on-dark .brand-logo {
+  filter: drop-shadow(0 0 2px rgba(255, 255, 255, .48)) drop-shadow(0 0 12px rgba(34, 211, 238, .16));
 }
 
 .welcome-visual-caption {
@@ -619,7 +617,7 @@ html[data-theme="dark"] .welcome-scene-wash {
 
 @media (max-width: 760px) {
   .welcome-nav { width: calc(100% - 36px); min-height: 86px; }
-  .welcome-brand { width: 99px; height: 66px; border-radius: 16px; }
+  .welcome-brand { width: 99px; height: 66px; }
   .welcome-brand img { width: 96px; height: 64px; }
   .welcome-nav-actions { gap: 8px; }
   .welcome-nav-link { display: none; }
@@ -634,7 +632,7 @@ html[data-theme="dark"] .welcome-scene-wash {
   .welcome-hero-actions .button { min-height: 48px; gap: 14px; padding: 0 15px; font-size: 12px; }
   .welcome-assurance { max-width: 390px; margin-top: 16px; }
   .welcome-visual { width: min(100%, 500px); height: 440px; min-height: 0; margin: -4px auto -7px; }
-  .welcome-logo-card { top: 11%; left: 6%; width: 88%; border-radius: 23px; }
+  .welcome-logo-card { top: 11%; left: 6%; width: 88%; }
   .welcome-orbit-mark { top: 8%; left: 13%; width: 76%; }
   .welcome-visual-caption { right: 8%; bottom: 3%; font-size: 9px; }
   .welcome-scroll-cue { bottom: 20px; }
@@ -653,7 +651,7 @@ html[data-theme="dark"] .welcome-scene-wash {
 
 @media (max-width: 480px) {
   .welcome-nav { width: calc(100% - 28px); min-height: 74px; }
-  .welcome-brand { width: 82px; height: 56px; border-radius: 13px; }
+  .welcome-brand { width: 82px; height: 56px; }
   .welcome-brand img { width: 79px; height: 53px; }
   .welcome-nav-actions { gap: 6px; }
   .welcome-theme-toggle { width: 35px; min-width: 35px; min-height: 36px; padding: 0; }
@@ -667,8 +665,7 @@ html[data-theme="dark"] .welcome-scene-wash {
   .welcome-hero-actions .button { min-height: 46px; gap: 9px; padding: 0 12px; font-size: 11px; }
   .welcome-assurance { align-items: flex-start; font-size: 10px; }
   .welcome-visual { height: 350px; margin-top: 0; }
-  .welcome-logo-card { top: 10%; left: 6%; width: 88%; border-radius: 18px; }
-  .welcome-logo-card::before { inset: 7px; border-radius: 13px; }
+  .welcome-logo-card { top: 10%; left: 6%; width: 88%; }
   .welcome-visual-caption { right: 6%; bottom: 1%; font-size: 8px; }
   .welcome-features-section { padding: 78px 17px 84px; }
   .welcome-section-heading { margin-bottom: 28px; }
@@ -703,7 +700,6 @@ html[data-theme="dark"] .welcome-scene-wash {
 }
 
 @media (prefers-reduced-transparency: reduce) {
-  .welcome-logo-card,
   .welcome-theme-toggle,
   .welcome-secondary-action,
   .welcome-feature-card {
