@@ -58,7 +58,7 @@ button:active{transform:translateY(1px)}
 }
 .workspace-card,.sidebar-security,.profile-button,.event-card,.aside-tabs,.people-panel-footer{border-color:rgba(186,208,208,.47)}
 .workspace-card{border-radius:13px}
-.workspace-avatar,.brand-mark,.avatar,.quick-icon,.tip-badge,.board-icon,.modal-icon{
+.workspace-avatar,.avatar,.quick-icon,.tip-badge,.board-icon,.modal-icon{
   box-shadow:inset 2px 2px 5px rgba(255,255,255,.78),3px 4px 8px rgba(88,126,128,.12);
 }
 .new-meeting-button,.button-primary,.leave-button{
@@ -574,9 +574,6 @@ body{
     linear-gradient(135deg,#f5f8ff,#eaf3ff 50%,#fff4f8);
 }
 button:focus-visible,input:focus-visible{outline-color:var(--electric-blue)}
-.brand-mark span{background:var(--daisy-blue)}
-.brand-mark span:nth-child(1){background:var(--flamingo-pink)}
-.brand-mark span:nth-child(3){background:var(--electric-blue)}
 .eyebrow-dot,.nav-trailing,.live-pill i,.stage-live i,.event-live i,.board-live i{background:var(--electric-blue)}
 .auth-art h1 em,.hero-copy h2 em,.board-side-note h2 em{color:var(--daisy-blue)}
 .text-button,.link-button,.tip-link,.auth-help button,.guest-submit{color:var(--electric-blue)}

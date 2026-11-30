@@ -12,15 +12,24 @@ textarea {
   font-family: var(--font-ui);
 }
 
-.brand-mark span,
-.brand-mark span:nth-child(1),
-.brand-mark span:nth-child(2),
-.brand-mark span:nth-child(3) {
-  background: var(--accent-cyan);
+.brand-logo {
+  display: block;
+  width: 112px;
+  height: 75px;
+  object-fit: contain;
 }
 
-.brand-mark span:nth-child(1) { background: #8B93FF; }
-.brand-mark span:nth-child(3) { background: var(--accent); }
+.sidebar-brand-row .brand-logo {
+  width: 120px;
+  height: 80px;
+}
+
+.brand-on-dark {
+  padding: 3px 7px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, .96);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .16);
+}
 
 .nav-icon svg,
 .upcoming-card-icon svg,

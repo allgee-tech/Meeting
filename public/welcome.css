@@ -584,7 +584,7 @@ html[data-theme="dark"] .welcome-scene-wash {
 }
 
 .welcome-footer-brand { display: inline-flex; align-items: center; gap: 8px; color: var(--welcome-text); font-size: 14px; font-weight: 800; letter-spacing: -.04em; text-decoration: none; }
-.welcome-footer-brand .brand-mark { transform: scale(.82); transform-origin: left center; }
+.welcome-footer-brand .brand-logo { width: 96px; height: 64px; }
 .welcome-footer button { padding: 6px 0; border: 0; background: transparent; color: var(--welcome-muted); font-size: inherit; font-weight: 600; transition: color .2s ease; }
 
 .auth-back-home {
