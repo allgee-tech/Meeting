@@ -751,6 +751,7 @@ textarea:focus-visible,
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .auth-art-video { display: none; }
   *, *::before, *::after {
     scroll-behavior: auto !important;
     animation-duration: .01ms !important;

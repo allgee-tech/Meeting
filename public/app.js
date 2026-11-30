@@ -1509,6 +1509,10 @@ function attachEvents() {
   });
   $('#meeting-security').addEventListener('click', () => openModal('security-modal'));
   $('#security-details').addEventListener('click', () => openModal('security-modal'));
+  $('#auth-privacy-link').addEventListener('click', (event) => {
+    event.preventDefault();
+    openModal('security-modal');
+  });
   $('#profile-menu').addEventListener('click', openProfile);
   $('#topbar-avatar').addEventListener('click', openProfile);
   $('#sign-out').addEventListener('click', () => signOut());
@@ -1560,6 +1564,20 @@ function openProfile() {
 async function init() {
   window.MeetingTheme?.sync();
   attachEvents();
+  const authVideo = $('.auth-art-video');
+  const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+  if (authVideo && reducedMotion) {
+    const syncAuthVideo = () => {
+      if (reducedMotion.matches) {
+        authVideo.pause();
+        return;
+      }
+      authVideo.play()?.catch?.(() => {});
+    };
+    syncAuthVideo();
+    if (reducedMotion.addEventListener) reducedMotion.addEventListener('change', syncAuthVideo);
+    else reducedMotion.addListener?.(syncAuthVideo);
+  }
   const query = new URLSearchParams(location.search);
   const linkToken = new URLSearchParams(location.hash.replace(/^#/, ''));
   const verificationToken = query.get('verify') || linkToken.get('verify');
