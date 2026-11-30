@@ -232,7 +232,7 @@ body {
 .secondary-list-item button,
 .admin-search input,
 .admin-select-label select,
-.theme-select select {
+.theme-toggle {
   border-color: var(--border);
   background: var(--surface);
   color: var(--text);
@@ -484,36 +484,8 @@ html[data-theme="dark"] .welcome-hero {
 .board-canvas-paper { border-color: var(--border); box-shadow: var(--shadow-soft); }
 .board-canvas-paper::before { opacity: .75; }
 
-.theme-select {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  flex: 0 0 auto;
-}
-
-.theme-select-icon {
-  position: absolute;
-  left: 10px;
-  z-index: 1;
-  color: var(--brand);
-  pointer-events: none;
-  font-size: 14px;
-}
-
-.theme-select select {
-  min-height: 36px;
-  min-width: 116px;
-  padding: 0 10px 0 30px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  font: 600 11px var(--font-ui);
-  cursor: pointer;
-}
-
-.settings-theme-select { min-width: 128px; }
-.settings-theme-select select { min-width: 128px; }
-.settings-appearance-row { align-items: flex-start; }
-.settings-appearance-row .theme-select { margin-left: auto; }
+.settings-appearance-row { align-items: center; }
+.settings-appearance-row .theme-toggle { margin-left: auto; }
 .leave-confirm-actions {
   display: flex;
   justify-content: flex-end;
@@ -562,7 +534,7 @@ textarea:focus-visible,
 .topbar-invite,
 .control-button,
 .aside-tab,
-.theme-select select,
+.theme-toggle,
 .button,
 .event-join,
 .back-home,
@@ -709,13 +681,11 @@ textarea:focus-visible,
   .auth-card-wrap { margin: 0 auto; padding: 22px 18px; }
   .auth-panel-footer { left: 16px; right: 16px; bottom: 16px; gap: 8px; font-size: 8px; }
   .secure-note { text-align: right; }
-  .theme-select select { min-width: 104px; min-height: 34px; }
   .topbar { padding: 0 11px; }
   .breadcrumb span:first-child,
   .breadcrumb .breadcrumb-slash { display: none; }
   .breadcrumb { gap: 6px; font-size: 9px; }
   .topbar-actions { gap: 5px; }
-  .theme-select select { min-width: 96px; }
   .topbar-avatar { width: 30px; height: 30px; }
   .home-intro { align-items: flex-start; gap: 12px; }
   .home-intro h1 { font-size: 23px; }

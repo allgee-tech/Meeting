@@ -257,28 +257,22 @@ function renderSettings(container) {
   const appearanceDescription = document.createElement('small');
   appearanceDescription.textContent = 'Choose a comfortable look for your workspace.';
   appearanceCopy.append(appearanceLabel, appearanceDescription);
-  const themeSelectWrap = document.createElement('label');
-  themeSelectWrap.className = 'theme-select settings-theme-select';
-  const themeSelectLabel = document.createElement('span');
-  themeSelectLabel.className = 'visually-hidden';
-  themeSelectLabel.textContent = 'Theme preference';
-  const themeSelectIcon = document.createElement('span');
-  themeSelectIcon.className = 'theme-select-icon';
-  themeSelectIcon.setAttribute('aria-hidden', 'true');
-  themeSelectIcon.textContent = '◐';
-  const themeSelect = document.createElement('select');
-  themeSelect.dataset.themeSelector = '';
-  themeSelect.setAttribute('aria-label', 'Theme preference');
-  for (const [value, label] of [['system', 'System'], ['light', 'Light'], ['dark', 'Dark']]) {
-    const option = document.createElement('option');
-    option.value = value;
-    option.textContent = label;
-    themeSelect.append(option);
-  }
-  themeSelect.value = window.MeetingTheme?.preference || 'system';
-  themeSelect.addEventListener('change', () => window.MeetingTheme?.set(themeSelect.value));
-  themeSelectWrap.append(themeSelectLabel, themeSelectIcon, themeSelect);
-  appearanceRow.append(appearanceCopy, themeSelectWrap);
+  const themeToggle = document.createElement('button');
+  themeToggle.className = 'theme-toggle settings-theme-toggle';
+  themeToggle.type = 'button';
+  themeToggle.dataset.themeToggle = '';
+  themeToggle.setAttribute('aria-label', 'Toggle light and dark themes');
+  const themeToggleIcon = document.createElement('span');
+  themeToggleIcon.className = 'theme-toggle-icon';
+  themeToggleIcon.dataset.themeIcon = '';
+  themeToggleIcon.setAttribute('aria-hidden', 'true');
+  const themeToggleLabel = document.createElement('span');
+  themeToggleLabel.className = 'theme-toggle-label';
+  themeToggleLabel.dataset.themeLabel = '';
+  themeToggle.append(themeToggleIcon, themeToggleLabel);
+  themeToggle.addEventListener('click', () => window.MeetingTheme?.toggle());
+  appearanceRow.append(appearanceCopy, themeToggle);
+  window.MeetingTheme?.sync(appearanceRow);
   appearance.append(appearanceEyebrow, appearanceTitle, appearanceRow);
 
   grid.append(account, appearance);
@@ -1306,9 +1300,8 @@ async function signOut(showToast = true) {
 }
 
 function attachEvents() {
-  $$('.theme-select [data-theme-selector]').forEach((selector) => {
-    window.MeetingTheme?.sync(selector.parentElement);
-    selector.addEventListener('change', () => window.MeetingTheme?.set(selector.value));
+  $$('[data-theme-toggle]').forEach((toggle) => {
+    toggle.addEventListener('click', () => window.MeetingTheme?.toggle());
   });
   $('#auth-mode-toggle').addEventListener('click', () => {
     setAuthMode(state.authMode === 'register' ? 'login' : (state.authMode === 'login' ? 'register' : 'login'));
