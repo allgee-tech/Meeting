@@ -1601,23 +1601,54 @@ function initWelcomeParallax() {
   if (!root) return () => {};
   const layers = $$('[data-parallax-speed]', root);
   const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+  const positions = new WeakMap(layers.map((layer) => [layer, 0]));
   let frame = 0;
 
   const render = () => {
     frame = 0;
     if (root.hidden || reducedMotion?.matches) {
-      layers.forEach((layer) => layer.style.removeProperty('translate'));
+      layers.forEach((layer) => {
+        layer.style.removeProperty('translate');
+        positions.set(layer, 0);
+      });
       return;
     }
+
+    const viewportWidth = window.innerWidth;
+    const compact = viewportWidth <= 760;
+    const maxOffset = compact
+      ? Math.max(20, Math.min(40, viewportWidth * 0.075))
+      : Math.max(72, Math.min(118, viewportWidth * 0.082));
+    const easing = compact ? 0.38 : 0.26;
     const centerY = window.innerHeight / 2;
-    layers.forEach((layer) => {
+    let needsAnotherFrame = false;
+    const sectionRects = new Map();
+
+    const targets = layers.map((layer) => {
       const section = layer.closest('[data-parallax-section]') || root;
-      const rect = section.getBoundingClientRect();
+      let rect = sectionRects.get(section);
+      if (!rect) {
+        rect = section.getBoundingClientRect();
+        sectionRects.set(section, rect);
+      }
       const speed = Number.parseFloat(layer.dataset.parallaxSpeed) || 0;
       const distance = (centerY - (rect.top + rect.height / 2)) * speed;
-      const offset = Math.max(-130, Math.min(130, Math.round(distance)));
-      layer.style.translate = `0 ${offset}px`;
+      const target = Math.max(-maxOffset, Math.min(maxOffset, distance));
+      return { layer, target };
     });
+
+    targets.forEach(({ layer, target }) => {
+      const current = positions.get(layer) || 0;
+      const next = Math.abs(target - current) < 0.5
+        ? target
+        : current + ((target - current) * easing);
+
+      positions.set(layer, next);
+      layer.style.translate = `0 ${Math.round(next * 100) / 100}px`;
+      if (Math.abs(target - next) >= 0.5) needsAnotherFrame = true;
+    });
+
+    if (needsAnotherFrame) schedule();
   };
 
   const schedule = () => {
@@ -1626,6 +1657,7 @@ function initWelcomeParallax() {
 
   window.addEventListener('scroll', schedule, { passive: true });
   window.addEventListener('resize', schedule);
+  window.addEventListener('orientationchange', schedule, { passive: true });
   if (reducedMotion?.addEventListener) reducedMotion.addEventListener('change', schedule);
   else reducedMotion?.addListener?.(schedule);
   schedule();
