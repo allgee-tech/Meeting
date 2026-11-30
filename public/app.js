@@ -7,33 +7,9 @@ const state = {
   peerId: '', localStream: null, screenStream: null, connections: new Map(), remotePeers: new Map(),
   pollTimer: null, presenceTimer: null, clockTimer: null, startedAt: 0, micOn: true, cameraOn: true,
   chatOpen: true, activeTab: 'chat', unread: false, screenSharing: false, boardDrawing: false,
+  modalTrigger: null, whiteboardTrigger: null,
   boardColor: '#456b4a', boardErase: false, boardStrokes: [], fileTransfers: new Map(),
 };
-let activeTheme = 'dark';
-
-function setTheme(theme, persist = true) {
-  activeTheme = theme === 'dark' ? 'dark' : 'light';
-  document.documentElement.dataset.theme = activeTheme;
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', activeTheme === 'dark' ? '#0B1020' : '#f7fcff');
-  const dark = activeTheme === 'dark';
-  $$('.theme-toggle').forEach((button) => {
-    const nextMode = dark ? 'day' : 'night';
-    button.setAttribute('aria-label', `Switch to ${nextMode} mode`);
-    button.setAttribute('title', `Switch to ${nextMode} mode`);
-    button.setAttribute('aria-pressed', String(dark));
-    $('.theme-toggle-icon', button).textContent = dark ? '☀' : '☾';
-    $('.theme-toggle-label', button).textContent = dark ? 'Day mode' : 'Night mode';
-  });
-  if (persist) {
-    try { localStorage.setItem('meeting-theme', activeTheme); } catch {}
-  }
-}
-
-function initTheme() {
-  let savedTheme = 'dark';
-  try { savedTheme = localStorage.getItem('meeting-theme') || 'dark'; } catch {}
-  setTheme(savedTheme, false);
-}
 
 function toast(message, kind = 'success') {
   const node = document.createElement('div');
@@ -41,6 +17,14 @@ function toast(message, kind = 'success') {
   node.textContent = message;
   $('#toast-region').append(node);
   window.setTimeout(() => node.remove(), 3400);
+}
+
+function setBusy(button, busy) {
+  if (!button) return;
+  button.disabled = busy;
+  button.classList.toggle('is-loading', busy);
+  if (busy) button.setAttribute('aria-busy', 'true');
+  else button.removeAttribute('aria-busy');
 }
 
 async function api(path, options = {}) {
@@ -173,7 +157,13 @@ function renderPage(page) {
   $('#meeting-page').hidden = page !== 'meeting';
   $('#secondary-page').hidden = page === 'home' || page === 'meeting';
   $('#secondary-page').classList.toggle('admin-view', page === 'admin');
-  $$('.nav-item').forEach((item) => item.classList.toggle('active', item.dataset.view === page));
+  document.body.classList.toggle('meeting-active', page === 'meeting');
+  $$('.nav-item').forEach((item) => {
+    const isCurrent = item.dataset.view === page;
+    item.classList.toggle('active', isCurrent);
+    if (isCurrent) item.setAttribute('aria-current', 'page');
+    else item.removeAttribute('aria-current');
+  });
   if (page === 'meeting') $('#breadcrumb-page').textContent = 'In a meeting';
   else if (page === 'home') $('#breadcrumb-page').textContent = 'Dashboard';
   else {
@@ -239,7 +229,7 @@ function renderSettings(container) {
   const identity = document.createElement('div');
   identity.className = 'settings-identity';
   const name = document.createElement('strong');
-  name.textContent = state.user?.name || 'Meeting guest';
+  name.textContent = state.user?.name || 'Guest participant';
   const email = document.createElement('small');
   email.textContent = state.user?.guest ? 'Guest access · no account required' : (state.user?.email || '');
   identity.append(name, email);
@@ -267,21 +257,28 @@ function renderSettings(container) {
   const appearanceDescription = document.createElement('small');
   appearanceDescription.textContent = 'Choose a comfortable look for your workspace.';
   appearanceCopy.append(appearanceLabel, appearanceDescription);
-  const themeButton = document.createElement('button');
-  themeButton.className = 'theme-toggle settings-theme-toggle';
-  themeButton.type = 'button';
-  themeButton.setAttribute('aria-pressed', String(activeTheme === 'dark'));
-  themeButton.setAttribute('aria-label', `Switch to ${activeTheme === 'dark' ? 'day' : 'night'} mode`);
-  const themeIcon = document.createElement('span');
-  themeIcon.className = 'theme-toggle-icon';
-  themeIcon.setAttribute('aria-hidden', 'true');
-  themeIcon.textContent = activeTheme === 'dark' ? '☀' : '☾';
-  const themeLabel = document.createElement('span');
-  themeLabel.className = 'theme-toggle-label';
-  themeLabel.textContent = activeTheme === 'dark' ? 'Day mode' : 'Night mode';
-  themeButton.append(themeIcon, themeLabel);
-  themeButton.addEventListener('click', () => setTheme(activeTheme === 'dark' ? 'light' : 'dark'));
-  appearanceRow.append(appearanceCopy, themeButton);
+  const themeSelectWrap = document.createElement('label');
+  themeSelectWrap.className = 'theme-select settings-theme-select';
+  const themeSelectLabel = document.createElement('span');
+  themeSelectLabel.className = 'visually-hidden';
+  themeSelectLabel.textContent = 'Theme preference';
+  const themeSelectIcon = document.createElement('span');
+  themeSelectIcon.className = 'theme-select-icon';
+  themeSelectIcon.setAttribute('aria-hidden', 'true');
+  themeSelectIcon.textContent = '◐';
+  const themeSelect = document.createElement('select');
+  themeSelect.dataset.themeSelector = '';
+  themeSelect.setAttribute('aria-label', 'Theme preference');
+  for (const [value, label] of [['system', 'System'], ['light', 'Light'], ['dark', 'Dark']]) {
+    const option = document.createElement('option');
+    option.value = value;
+    option.textContent = label;
+    themeSelect.append(option);
+  }
+  themeSelect.value = window.MeetingTheme?.preference || 'system';
+  themeSelect.addEventListener('change', () => window.MeetingTheme?.set(themeSelect.value));
+  themeSelectWrap.append(themeSelectLabel, themeSelectIcon, themeSelect);
+  appearanceRow.append(appearanceCopy, themeSelectWrap);
   appearance.append(appearanceEyebrow, appearanceTitle, appearanceRow);
 
   grid.append(account, appearance);
@@ -649,16 +646,22 @@ function escapeHtml(value) {
 function escapeAttr(value) { return escapeHtml(value); }
 
 function openModal(id) {
-  closeModal();
+  const backdrop = $('#modal-backdrop');
+  if (backdrop.hidden) state.modalTrigger = document.activeElement;
+  $$('.modal-card').forEach((modal) => { modal.hidden = true; });
   $('#modal-backdrop').hidden = false;
-  $(`#${id}`).hidden = false;
-  const field = $(`#${id} input:not([readonly])`);
-  window.setTimeout(() => field?.focus(), 30);
+  const modal = $(`#${id}`);
+  modal.hidden = false;
+  const focusTarget = $('input:not([readonly])', modal) || $('button:not([disabled])', modal);
+  window.setTimeout(() => focusTarget?.focus(), 30);
 }
 
 function closeModal() {
   $('#modal-backdrop').hidden = true;
   $$('.modal-card').forEach((modal) => { modal.hidden = true; });
+  const trigger = state.modalTrigger;
+  state.modalTrigger = null;
+  if (trigger instanceof HTMLElement && trigger.isConnected && !trigger.closest('[hidden]')) trigger.focus();
 }
 
 async function createAndJoinRoom(name = 'Quick team sync') {
@@ -681,14 +684,21 @@ async function joinRoom(roomId) {
     $('#local-label').textContent = `${state.user.name} (You)`;
     $('#local-initials').textContent = state.user.initials;
     renderPage('meeting');
+    state.chatOpen = !window.matchMedia('(max-width: 700px)').matches;
+    $('#meeting-aside').hidden = !state.chatOpen;
+    selectTab('chat');
     let mediaError = null;
     try {
       state.localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: { width: { ideal: 1280 }, height: { ideal: 720 } } });
+      state.micOn = Boolean(state.localStream.getAudioTracks().length);
+      state.cameraOn = Boolean(state.localStream.getVideoTracks().length);
       $('#local-video').srcObject = state.localStream;
       $('#local-video').style.display = 'block';
       $('#local-placeholder').style.display = 'none';
     } catch (error) {
       mediaError = error;
+      state.micOn = false;
+      state.cameraOn = false;
       $('#local-video').style.display = 'none';
       $('#local-placeholder').style.display = 'grid';
       if (error.name !== 'NotAllowedError' && error.name !== 'NotFoundError') console.warn('Camera or microphone is unavailable', error);
@@ -929,12 +939,24 @@ function updateMeetingUI() {
   renderPeople();
   $('#toggle-mic').classList.toggle('off', !state.micOn);
   $('#toggle-mic').classList.toggle('active', state.micOn);
+  $('#toggle-mic').setAttribute('aria-pressed', String(state.micOn));
+  $('#toggle-mic').setAttribute('aria-label', state.micOn ? 'Mute microphone' : 'Unmute microphone');
   $('#toggle-mic small').textContent = state.micOn ? 'Mute' : 'Unmute';
   $('#local-mic-status').textContent = state.micOn ? '♫' : '×';
   $('#toggle-camera').classList.toggle('off', !state.cameraOn);
   $('#toggle-camera').classList.toggle('active', state.cameraOn);
+  $('#toggle-camera').setAttribute('aria-pressed', String(state.cameraOn));
+  $('#toggle-camera').setAttribute('aria-label', state.cameraOn ? 'Turn camera off' : 'Turn camera on');
   $('#toggle-camera small').textContent = state.cameraOn ? 'Stop video' : 'Start video';
   $('#share-screen').classList.toggle('active', state.screenSharing);
+  $('#share-screen').setAttribute('aria-pressed', String(state.screenSharing));
+  $('#share-screen').setAttribute('aria-label', state.screenSharing ? 'Stop screen sharing' : 'Share screen');
+  $('#share-screen small').textContent = state.screenSharing ? 'Stop sharing' : 'Share screen';
+  $('#toggle-chat').classList.toggle('active', state.chatOpen && state.activeTab === 'chat');
+  $('#toggle-chat').setAttribute('aria-pressed', String(state.chatOpen && state.activeTab === 'chat'));
+  $('#toggle-chat').setAttribute('aria-label', state.chatOpen ? 'Hide meeting panel' : 'Open chat panel');
+  $('#toggle-participants').classList.toggle('active', state.chatOpen && state.activeTab === 'people');
+  $('#toggle-participants').setAttribute('aria-pressed', String(state.chatOpen && state.activeTab === 'people'));
 }
 
 function renderPeople() {
@@ -966,9 +988,14 @@ function teardownMeeting() {
   $$('.remote-tile', $('#stage-grid')).forEach((tile) => tile.remove());
   $('#meeting-page').hidden = true;
   $('#whiteboard-modal').hidden = true;
+  state.whiteboardTrigger = null;
   state.peerId = ''; state.startedAt = 0; state.screenSharing = false;
   state.boardStrokes = [];
   state.room = null;
+}
+
+function confirmLeaveMeeting() {
+  if (state.room) openModal('leave-modal');
 }
 
 async function leaveMeeting() {
@@ -983,7 +1010,12 @@ function selectTab(tab) {
   state.activeTab = tab;
   $('#chat-panel').hidden = tab !== 'chat';
   $('#people-panel').hidden = tab !== 'people';
-  $$('.aside-tab').forEach((button) => button.classList.toggle('active', button.dataset.tab === tab));
+  $$('.aside-tab[role="tab"]').forEach((button) => {
+    const selected = button.dataset.tab === tab;
+    button.classList.toggle('active', selected);
+    button.setAttribute('aria-selected', String(selected));
+    button.tabIndex = selected ? 0 : -1;
+  });
   if (tab === 'chat') { state.unread = false; $('#chat-dot').hidden = true; $('#chat-tab-dot').hidden = true; }
 }
 
@@ -1164,8 +1196,10 @@ async function stopScreenShare() {
 }
 
 function openWhiteboard() {
+  state.whiteboardTrigger = document.activeElement;
   $('#whiteboard-modal').hidden = false;
   resizeCanvas();
+  $('#close-whiteboard').focus();
 }
 
 function resizeCanvas() {
@@ -1241,7 +1275,12 @@ function clearBoard(announce = true) {
   if (announce) broadcast({ kind: 'whiteboard:clear' });
 }
 
-function closeBoard() { $('#whiteboard-modal').hidden = true; }
+function closeBoard() {
+  $('#whiteboard-modal').hidden = true;
+  const trigger = state.whiteboardTrigger;
+  state.whiteboardTrigger = null;
+  if (trigger instanceof HTMLElement && trigger.isConnected && !trigger.closest('[hidden]')) trigger.focus();
+}
 
 async function copyText(value, label) {
   try { await navigator.clipboard.writeText(value); toast(`${label} copied.`); }
@@ -1267,7 +1306,10 @@ async function signOut(showToast = true) {
 }
 
 function attachEvents() {
-  $$('.theme-toggle').forEach((button) => button.addEventListener('click', () => setTheme(activeTheme === 'dark' ? 'light' : 'dark')));
+  $$('.theme-select [data-theme-selector]').forEach((selector) => {
+    window.MeetingTheme?.sync(selector.parentElement);
+    selector.addEventListener('change', () => window.MeetingTheme?.set(selector.value));
+  });
   $('#auth-mode-toggle').addEventListener('click', () => {
     setAuthMode(state.authMode === 'register' ? 'login' : (state.authMode === 'login' ? 'register' : 'login'));
   });
@@ -1275,8 +1317,10 @@ function attachEvents() {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const data = Object.fromEntries(form.entries());
+    const submitButton = $('button[type="submit"]', event.currentTarget);
     $('#auth-error').textContent = '';
     setAuthStatus('');
+    setBusy(submitButton, true);
     try {
       if (state.authMode === 'register') {
         const result = await api('/api/auth/register', { method: 'POST', body: JSON.stringify({ name: data.name, email: data.email, password: data.password }) });
@@ -1304,6 +1348,8 @@ function attachEvents() {
     } catch (error) {
       if (state.authMode === 'forgot') setAuthStatus(error.message, 'error');
       else $('#auth-error').textContent = error.message;
+    } finally {
+      setBusy(submitButton, false);
     }
   });
   $('#forgot-password-link').addEventListener('click', () => {
@@ -1314,20 +1360,31 @@ function attachEvents() {
   $('#resend-verification-link').addEventListener('click', async () => {
     const email = $('#auth-form [name="email"]').value.trim();
     if (!email) { setAuthStatus('Enter your email address first.', 'error'); return; }
+    const resendButton = $('#resend-verification-link');
+    setBusy(resendButton, true);
     try {
       const result = await api('/api/auth/resend-verification', { method: 'POST', body: JSON.stringify({ email }) });
       setAuthStatus(result.delivery === 'console' ? `${result.message} In local development, any verification link appears in the server terminal.` : result.message);
     } catch (error) { setAuthStatus(error.message, 'error'); }
+    finally { setBusy(resendButton, false); }
   });
   $('#guest-join-form').addEventListener('submit', async (event) => {
     event.preventDefault();
     $('#guest-error').textContent = '';
+    const submitButton = $('button[type="submit"]', event.currentTarget);
+    setBusy(submitButton, true);
     try {
       await joinAsGuest($('#guest-name').value.trim(), $('#guest-room-code').value.trim().toUpperCase());
     } catch (error) { $('#guest-error').textContent = error.message; }
+    finally { setBusy(submitButton, false); }
   });
   $('.password-toggle').addEventListener('click', (event) => {
-    const input = $('#auth-form [name="password"]'); input.type = input.type === 'password' ? 'text' : 'password'; event.currentTarget.textContent = input.type === 'password' ? 'Show' : 'Hide';
+    const input = $('#auth-form [name="password"]');
+    const visible = input.type === 'password';
+    input.type = visible ? 'text' : 'password';
+    event.currentTarget.textContent = visible ? 'Hide' : 'Show';
+    event.currentTarget.setAttribute('aria-label', visible ? 'Hide password' : 'Show password');
+    event.currentTarget.setAttribute('aria-pressed', String(visible));
   });
   $('#new-meeting').addEventListener('click', () => openModal('meeting-modal'));
   $('#workspace-info').addEventListener('click', () => toast('Studio North is your current workspace.'));
@@ -1343,16 +1400,27 @@ function attachEvents() {
     const input = $('#dashboard-room-code');
     const code = input.value.trim().toUpperCase();
     if (!code) return;
+    const submitButton = $('button[type="submit"]', event.currentTarget);
     input.value = '';
-    await joinRoom(code);
+    setBusy(submitButton, true);
+    try { await joinRoom(code); }
+    finally { setBusy(submitButton, false); }
   });
   $('#meeting-form').addEventListener('submit', async (event) => {
     event.preventDefault(); $('#meeting-error').textContent = '';
-    const name = $('#room-name-input').value.trim() || 'Quick team sync'; closeModal(); await createAndJoinRoom(name);
+    const submitButton = $('button[type="submit"]', event.currentTarget);
+    const name = $('#room-name-input').value.trim() || 'Quick team sync';
+    setBusy(submitButton, true); closeModal();
+    try { await createAndJoinRoom(name); }
+    finally { setBusy(submitButton, false); }
   });
   $('#join-form').addEventListener('submit', async (event) => {
     event.preventDefault(); $('#join-error').textContent = '';
-    const code = $('#room-code-input').value.trim().toUpperCase(); closeModal(); await joinRoom(code);
+    const submitButton = $('button[type="submit"]', event.currentTarget);
+    const code = $('#room-code-input').value.trim().toUpperCase();
+    setBusy(submitButton, true); closeModal();
+    try { await joinRoom(code); }
+    finally { setBusy(submitButton, false); }
   });
   $('#quick-board').addEventListener('click', async () => { await createAndJoinRoom('Ideas workshop'); if (state.room) openWhiteboard(); });
   $$('.nav-item').forEach((item) => item.addEventListener('click', () => renderPage(item.dataset.view)));
@@ -1368,8 +1436,10 @@ function attachEvents() {
     else if (action === 'meeting') openModal('meeting-modal');
   });
   $('#add-room').addEventListener('click', () => openModal('meeting-modal'));
-  $('#back-home').addEventListener('click', leaveMeeting);
-  $('#leave-meeting').addEventListener('click', leaveMeeting);
+  $('#back-home').addEventListener('click', confirmLeaveMeeting);
+  $('#leave-meeting').addEventListener('click', confirmLeaveMeeting);
+  $('#confirm-leave').addEventListener('click', () => { closeModal(); leaveMeeting(); });
+  $('#cancel-leave').addEventListener('click', closeModal);
   $('#meeting-invite').addEventListener('click', openInvite);
   $('#copy-room-code-shortcut').addEventListener('click', () => copyText(state.room?.id || '', 'Room code'));
   $('#chat-invite').addEventListener('click', openInvite);
@@ -1390,16 +1460,46 @@ function attachEvents() {
   $('#open-whiteboard').addEventListener('click', openWhiteboard);
   $('#close-whiteboard').addEventListener('click', closeBoard);
   $('#board-clear').addEventListener('click', () => clearBoard(true));
-  $('#board-pen').addEventListener('click', () => { state.boardErase = false; $('#whiteboard-modal').classList.remove('erase-mode'); $('#board-pen').classList.add('active'); $('#board-erase').classList.remove('active'); });
-  $('#board-erase').addEventListener('click', () => { state.boardErase = true; $('#whiteboard-modal').classList.add('erase-mode'); $('#board-erase').classList.add('active'); $('#board-pen').classList.remove('active'); });
+  $('#board-pen').addEventListener('click', () => {
+    state.boardErase = false;
+    $('#whiteboard-modal').classList.remove('erase-mode');
+    $('#board-pen').classList.add('active'); $('#board-pen').setAttribute('aria-pressed', 'true');
+    $('#board-erase').classList.remove('active'); $('#board-erase').setAttribute('aria-pressed', 'false');
+  });
+  $('#board-erase').addEventListener('click', () => {
+    state.boardErase = true;
+    $('#whiteboard-modal').classList.add('erase-mode');
+    $('#board-erase').classList.add('active'); $('#board-erase').setAttribute('aria-pressed', 'true');
+    $('#board-pen').classList.remove('active'); $('#board-pen').setAttribute('aria-pressed', 'false');
+  });
   $('#whiteboard-canvas').addEventListener('pointerdown', startBoardStroke);
   $('#whiteboard-canvas').addEventListener('pointermove', moveBoardStroke);
   $('#whiteboard-canvas').addEventListener('pointerup', endBoardStroke);
   $('#whiteboard-canvas').addEventListener('pointercancel', endBoardStroke);
-  $('#toggle-chat').addEventListener('click', () => { state.chatOpen = !state.chatOpen; $('#meeting-aside').hidden = !state.chatOpen; $('#toggle-chat').classList.toggle('active', state.chatOpen); });
-  $('#toggle-participants').addEventListener('click', () => { state.chatOpen = true; $('#meeting-aside').hidden = false; selectTab('people'); });
-  $('#close-aside').addEventListener('click', () => { state.chatOpen = false; $('#meeting-aside').hidden = true; });
-  $$('.aside-tab').forEach((button) => button.addEventListener('click', () => { state.chatOpen = true; selectTab(button.dataset.tab); }));
+  $('#toggle-chat').addEventListener('click', () => {
+    state.chatOpen = !state.chatOpen;
+    $('#meeting-aside').hidden = !state.chatOpen;
+    if (state.chatOpen) selectTab('chat');
+    updateMeetingUI();
+  });
+  $('#toggle-participants').addEventListener('click', () => {
+    state.chatOpen = true; $('#meeting-aside').hidden = false; selectTab('people'); updateMeetingUI();
+  });
+  $('#close-aside').addEventListener('click', () => {
+    state.chatOpen = false; $('#meeting-aside').hidden = true; updateMeetingUI(); $('#toggle-chat').focus();
+  });
+  $$('.aside-tab[role="tab"]').forEach((button) => button.addEventListener('click', () => {
+    state.chatOpen = true; $('#meeting-aside').hidden = false; selectTab(button.dataset.tab); updateMeetingUI();
+  }));
+  $('#meeting-aside').addEventListener('keydown', (event) => {
+    if (!['ArrowLeft', 'ArrowRight'].includes(event.key) || !event.target.matches('[role="tab"]')) return;
+    event.preventDefault();
+    const tabs = $$('.aside-tab[role="tab"]');
+    const currentIndex = tabs.indexOf(event.target);
+    const direction = event.key === 'ArrowRight' ? 1 : -1;
+    const next = tabs[(currentIndex + direction + tabs.length) % tabs.length];
+    next.focus(); next.click();
+  });
   $('#send-message').addEventListener('click', submitChat);
   $('#chat-input').addEventListener('keydown', (event) => { if (event.key === 'Enter') submitChat(); });
   $('#attach-file').addEventListener('click', () => $('#file-input').click());
@@ -1415,7 +1515,28 @@ function attachEvents() {
   $$('[data-close-modal]').forEach((button) => button.addEventListener('click', closeModal));
   $('#modal-backdrop').addEventListener('click', (event) => { if (event.target === $('#modal-backdrop')) closeModal(); });
   window.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape') { closeModal(); if (!$('#whiteboard-modal').hidden) closeBoard(); }
+    const activeDialog = !$('#whiteboard-modal').hidden
+      ? $('#whiteboard-modal')
+      : (!$('#modal-backdrop').hidden ? $('.modal-card:not([hidden])') : null);
+    if (event.key === 'Escape') {
+      if (!$('#whiteboard-modal').hidden) closeBoard();
+      else if (!$('#modal-backdrop').hidden) closeModal();
+    }
+    if (event.key === 'Tab' && activeDialog) {
+      const focusable = $$('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])', activeDialog)
+        .filter((element) => !element.closest('[hidden]'));
+      if (focusable.length) {
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (event.shiftKey && (document.activeElement === first || !activeDialog.contains(document.activeElement))) {
+          event.preventDefault(); last.focus();
+        } else if (!event.shiftKey && (document.activeElement === last || !activeDialog.contains(document.activeElement))) {
+          event.preventDefault(); first.focus();
+        }
+      } else {
+        event.preventDefault(); activeDialog.focus();
+      }
+    }
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); openModal('meeting-modal'); }
   });
   window.addEventListener('resize', () => { if (!$('#whiteboard-modal').hidden) resizeCanvas(); });
@@ -1437,7 +1558,7 @@ function openProfile() {
 }
 
 async function init() {
-  initTheme();
+  window.MeetingTheme?.sync();
   attachEvents();
   const query = new URLSearchParams(location.search);
   const linkToken = new URLSearchParams(location.hash.replace(/^#/, ''));
