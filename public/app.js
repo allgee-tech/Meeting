@@ -7,9 +7,13 @@ const state = {
   iceServers: [{ urls: 'stun:stun.l.google.com:19302' }],
   peerId: '', localStream: null, screenStream: null, connections: new Map(), remotePeers: new Map(),
   pollTimer: null, presenceTimer: null, clockTimer: null, startedAt: 0, micOn: true, cameraOn: true,
+  statsTimer: null, statsRunning: false, recoveryTimers: new Map(), recoveryAttempts: new Map(),
   chatOpen: true, activeTab: 'chat', unread: false, screenSharing: false, boardDrawing: false,
   modalTrigger: null, whiteboardTrigger: null,
   boardColor: '#456b4a', boardErase: false, boardStrokes: [], fileTransfers: new Map(),
+  lobbyStream: null, lobbyAudioContext: null, lobbyMeterFrame: 0, lobbyReady: false, lobbyPreparing: false,
+  waiting: false, waitingPoll: null, admissionResolver: null, waitingParticipants: [], waitingListLoading: false,
+  handRaised: false, reactionTimer: null,
 };
 
 function toast(message, kind = 'success') {
@@ -694,15 +698,245 @@ async function createAndJoinRoom(name = 'Quick team sync') {
   } catch (error) { toast(error.message, 'error'); }
 }
 
+function ensureJoinLobby() {
+  let lobby = $('#join-lobby-modal');
+  if (lobby) return lobby;
+  lobby = document.createElement('section');
+  lobby.id = 'join-lobby-modal';
+  lobby.className = 'join-lobby-modal';
+  lobby.hidden = true;
+  lobby.setAttribute('role', 'dialog');
+  lobby.setAttribute('aria-modal', 'true');
+  lobby.setAttribute('aria-labelledby', 'join-lobby-title');
+  lobby.innerHTML = `
+    <div class="join-lobby-card">
+      <div class="join-lobby-heading">
+        <div><span class="eyebrow">BEFORE YOU JOIN</span><h2 id="join-lobby-title">Prepare for ${escapeHtml('Meeting')}</h2><p id="join-lobby-room"></p></div>
+        <button class="modal-close" id="join-lobby-close" type="button" aria-label="Cancel joining">×</button>
+      </div>
+      <div class="join-lobby-grid">
+        <div class="join-lobby-preview-wrap">
+          <video id="join-lobby-preview" autoplay playsinline muted></video>
+          <div id="join-lobby-placeholder" class="join-lobby-placeholder"><span id="join-lobby-initials"></span><strong>Camera preview</strong><small>Turn on your camera when ready</small></div>
+          <span id="join-lobby-camera-state" class="join-lobby-state">Camera unavailable</span>
+        </div>
+        <div class="join-lobby-options">
+          <div class="join-lobby-status" id="join-lobby-status" role="status" aria-live="polite">Checking your devices…</div>
+          <label class="lobby-field"><span>Camera</span><select id="join-lobby-camera" aria-label="Select camera"><option value="">Default camera</option></select></label>
+          <label class="lobby-field"><span>Microphone</span><select id="join-lobby-microphone" aria-label="Select microphone"><option value="">Default microphone</option></select></label>
+          <div class="lobby-mic-test"><div class="lobby-mic-test-heading"><span>Microphone test</span><output id="join-lobby-mic-label">Waiting for permission</output></div><div class="lobby-meter" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
+          <button class="button button-quiet lobby-enable" id="join-lobby-enable" type="button">Enable camera and microphone</button>
+          <p class="join-lobby-help" id="join-lobby-help">Your browser will ask for permission. You can still join with devices turned off.</p>
+        </div>
+      </div>
+      <div class="join-lobby-actions"><button class="button button-quiet" id="join-lobby-cancel" type="button">Cancel</button><button class="button button-primary" id="join-lobby-join" type="button">Join meeting <span aria-hidden="true">→</span></button></div>
+    </div>`;
+  document.body.append(lobby);
+  $('#join-lobby-initials', lobby).textContent = state.user?.initials || '?';
+  $('#join-lobby-close', lobby).addEventListener('click', () => finishJoinLobby(null));
+  $('#join-lobby-cancel', lobby).addEventListener('click', () => finishJoinLobby(null));
+  $('#join-lobby-enable', lobby).addEventListener('click', () => prepareLobbyMedia());
+  $('#join-lobby-camera', lobby).addEventListener('change', () => prepareLobbyMedia());
+  $('#join-lobby-microphone', lobby).addEventListener('change', () => prepareLobbyMedia());
+  $('#join-lobby-join', lobby).addEventListener('click', () => finishJoinLobby({ stream: state.lobbyStream }));
+  return lobby;
+}
+
+let joinLobbyResolver = null;
+
+function stopLobbyMedia() {
+  state.lobbyStream?.getTracks().forEach((track) => track.stop());
+  state.lobbyStream = null;
+  if (state.lobbyMeterFrame) cancelAnimationFrame(state.lobbyMeterFrame);
+  state.lobbyMeterFrame = 0;
+  state.lobbyAudioContext?.close().catch(() => {});
+  state.lobbyAudioContext = null;
+  $$('.lobby-meter i').forEach((bar) => { bar.style.height = ''; });
+}
+
+function finishJoinLobby(result) {
+  if (!joinLobbyResolver) return;
+  const resolve = joinLobbyResolver;
+  joinLobbyResolver = null;
+  const lobby = $('#join-lobby-modal');
+  if (lobby) lobby.hidden = true;
+  if (result?.stream) {
+    if (state.lobbyMeterFrame) cancelAnimationFrame(state.lobbyMeterFrame);
+    state.lobbyMeterFrame = 0;
+    state.lobbyAudioContext?.close().catch(() => {});
+    state.lobbyAudioContext = null;
+    state.lobbyStream = null;
+  } else stopLobbyMedia();
+  resolve(result);
+}
+
+function renderLobbyDevices(devices) {
+  const camera = $('#join-lobby-camera');
+  const microphone = $('#join-lobby-microphone');
+  if (!camera || !microphone) return;
+  const selectedCamera = camera.value;
+  const selectedMicrophone = microphone.value;
+  camera.replaceChildren(new Option('Default camera', ''));
+  microphone.replaceChildren(new Option('Default microphone', ''));
+  devices.filter((device) => device.kind === 'videoinput').forEach((device, index) => camera.add(new Option(device.label || `Camera ${index + 1}`, device.deviceId)));
+  devices.filter((device) => device.kind === 'audioinput').forEach((device, index) => microphone.add(new Option(device.label || `Microphone ${index + 1}`, device.deviceId)));
+  if ([...camera.options].some((option) => option.value === selectedCamera)) camera.value = selectedCamera;
+  if ([...microphone.options].some((option) => option.value === selectedMicrophone)) microphone.value = selectedMicrophone;
+}
+
+function startLobbyMeter(stream) {
+  if (!stream.getAudioTracks().length || !window.AudioContext) return;
+  state.lobbyAudioContext?.close().catch(() => {});
+  const context = new AudioContext();
+  const analyser = context.createAnalyser();
+  analyser.fftSize = 64;
+  const source = context.createMediaStreamSource(stream);
+  source.connect(analyser);
+  const values = new Uint8Array(analyser.frequencyBinCount);
+  const bars = $$('.lobby-meter i');
+  const draw = () => {
+    analyser.getByteFrequencyData(values);
+    const level = Math.min(1, values.reduce((sum, value) => sum + value, 0) / values.length / 120);
+    bars.forEach((bar, index) => { bar.style.height = `${Math.max(4, 5 + level * (index + 3) * 2)}px`; });
+    state.lobbyMeterFrame = requestAnimationFrame(draw);
+  };
+  state.lobbyAudioContext = context;
+  draw();
+}
+
+async function prepareLobbyMedia() {
+  const lobby = $('#join-lobby-modal');
+  if (!lobby || lobby.hidden) return;
+  const status = $('#join-lobby-status');
+  const enable = $('#join-lobby-enable');
+  const join = $('#join-lobby-join');
+  if (!navigator.mediaDevices?.getUserMedia) {
+    status.textContent = 'This browser cannot access camera or microphone devices. You can still join.';
+    setBusy(join, false);
+    return;
+  }
+  const cameraId = $('#join-lobby-camera')?.value;
+  const microphoneId = $('#join-lobby-microphone')?.value;
+  state.lobbyPreparing = true;
+  setBusy(enable, true);
+  setBusy(join, true);
+  status.textContent = 'Requesting device access…';
+  try {
+    stopLobbyMedia();
+    state.lobbyStream = await navigator.mediaDevices.getUserMedia({
+      audio: microphoneId ? { deviceId: { exact: microphoneId } } : true,
+      video: cameraId ? { deviceId: { exact: cameraId }, width: { ideal: 1280 }, height: { ideal: 720 } } : { width: { ideal: 1280 }, height: { ideal: 720 } },
+    });
+    const devices = await navigator.mediaDevices.enumerateDevices();
+    renderLobbyDevices(devices);
+    $('#join-lobby-preview').srcObject = state.lobbyStream;
+    $('#join-lobby-preview').hidden = false;
+    $('#join-lobby-placeholder').hidden = true;
+    $('#join-lobby-camera-state').textContent = 'Camera ready';
+    $('#join-lobby-mic-label').textContent = 'Microphone ready';
+    status.textContent = 'Your devices are ready.';
+    startLobbyMeter(state.lobbyStream);
+  } catch (error) {
+    stopLobbyMedia();
+    $('#join-lobby-preview').hidden = true;
+    $('#join-lobby-placeholder').hidden = false;
+    $('#join-lobby-camera-state').textContent = error.name === 'NotAllowedError' ? 'Permission needed' : 'Camera unavailable';
+    $('#join-lobby-mic-label').textContent = error.name === 'NotAllowedError' ? 'Permission denied' : 'Microphone unavailable';
+    status.textContent = error.name === 'NotAllowedError' ? 'Camera or microphone permission was denied. You can join with devices off.' : `Could not access your devices: ${error.message}`;
+  } finally {
+    state.lobbyPreparing = false;
+    setBusy(enable, false);
+    setBusy(join, false);
+  }
+}
+
+async function openJoinLobby(room) {
+  const lobby = ensureJoinLobby();
+  $('#join-lobby-title', lobby).textContent = `Prepare for ${room.name}`;
+  $('#join-lobby-room', lobby).textContent = `Room ${room.id} · Check your camera and microphone before joining.`;
+  $('#join-lobby-initials', lobby).textContent = state.user?.initials || '?';
+  $('#join-lobby-preview', lobby).srcObject = null;
+  $('#join-lobby-preview', lobby).hidden = true;
+  $('#join-lobby-placeholder', lobby).hidden = false;
+  $('#join-lobby-status', lobby).textContent = 'Checking your devices…';
+  $('#join-lobby-camera-state', lobby).textContent = 'Camera unavailable';
+  $('#join-lobby-mic-label', lobby).textContent = 'Waiting for permission';
+  state.lobbyPreparing = false;
+  setBusy($('#join-lobby-join', lobby), true);
+  lobby.hidden = false;
+  try { renderLobbyDevices(await navigator.mediaDevices.enumerateDevices()); } catch {}
+  prepareLobbyMedia();
+  requestAnimationFrame(() => $('#join-lobby-join', lobby)?.focus());
+  return new Promise((resolve) => { joinLobbyResolver = resolve; });
+}
+
+async function refreshLobbyDevices() {
+  const lobby = $('#join-lobby-modal');
+  if (!lobby || lobby.hidden || !navigator.mediaDevices?.enumerateDevices) return;
+  try {
+    const beforeCamera = $('#join-lobby-camera')?.value;
+    const beforeMicrophone = $('#join-lobby-microphone')?.value;
+    renderLobbyDevices(await navigator.mediaDevices.enumerateDevices());
+    if (beforeCamera !== $('#join-lobby-camera')?.value || beforeMicrophone !== $('#join-lobby-microphone')?.value) {
+      $('#join-lobby-status').textContent = 'Your available devices changed. Check the selected camera and microphone.';
+    }
+  } catch {}
+}
+
+function ensureWaitingOverlay() {
+  let overlay = $('#waiting-room-overlay');
+  if (overlay) return overlay;
+  overlay = document.createElement('section');
+  overlay.id = 'waiting-room-overlay';
+  overlay.className = 'waiting-room-overlay';
+  overlay.setAttribute('role', 'dialog');
+  overlay.setAttribute('aria-modal', 'true');
+  overlay.innerHTML = '<div class="waiting-room-card"><span class="waiting-room-icon" aria-hidden="true">◌</span><span class="eyebrow">WAITING ROOM</span><h2>You’re in the waiting room</h2><p id="waiting-room-message">The host has been notified. We’ll let you in when they’re ready.</p><div class="waiting-room-loader" aria-hidden="true"><i></i><i></i><i></i></div><button class="button button-quiet" id="waiting-room-leave" type="button">Leave waiting room</button></div>';
+  document.body.append(overlay);
+  $('#waiting-room-leave', overlay).addEventListener('click', () => finishAdmission({ status: 'cancelled' }));
+  return overlay;
+}
+
+function finishAdmission(result) {
+  if (!state.admissionResolver) return;
+  const resolve = state.admissionResolver;
+  state.admissionResolver = null;
+  clearInterval(state.waitingPoll);
+  state.waitingPoll = null;
+  $('#waiting-room-overlay')?.remove();
+  resolve(result);
+}
+
+async function waitForAdmission(room) {
+  const overlay = ensureWaitingOverlay();
+  $('#waiting-room-message', overlay).textContent = 'The host has been notified. We’ll let you in when they’re ready.';
+  overlay.hidden = false;
+  connectRoomSocket();
+  const check = async () => {
+    try {
+      const result = await api(`/api/rooms/${room.id}/waiting?peerId=${encodeURIComponent(state.peerId)}`);
+      if (result.status === 'admitted') finishAdmission(result);
+    } catch (error) {
+      if (error.message.includes('not available') || error.message.includes('session')) finishAdmission({ status: 'rejected', reason: error.message });
+    }
+  };
+  await check();
+  state.waitingPoll = window.setInterval(check, 1600);
+  return new Promise((resolve) => { state.admissionResolver = resolve; });
+}
+
 async function joinRoom(roomId) {
   if (state.room) teardownMeeting();
   try {
     const { room } = await api(`/api/rooms/${encodeURIComponent(roomId)}`);
     const iceConfig = await api('/api/ice-config');
     if (Array.isArray(iceConfig.iceServers) && iceConfig.iceServers.length) state.iceServers = iceConfig.iceServers;
+    const lobbyResult = await openJoinLobby(room);
+    if (!lobbyResult) return;
     state.room = room;
     state.peerId = crypto.randomUUID();
     $('#meeting-name').textContent = room.name;
+    $('#connection-status').dataset.quality = 'unknown';
     $('#meeting-code').textContent = `ROOM · ${room.id}`;
     $('#local-label').textContent = `${state.user.name} (You)`;
     $('#local-initials').textContent = state.user.initials;
@@ -711,22 +945,29 @@ async function joinRoom(roomId) {
     $('#meeting-aside').hidden = !state.chatOpen;
     selectTab('chat');
     let mediaError = null;
-    try {
-      state.localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: { width: { ideal: 1280 }, height: { ideal: 720 } } });
+    state.localStream = lobbyResult.stream || null;
+    if (state.localStream) {
       state.micOn = Boolean(state.localStream.getAudioTracks().length);
       state.cameraOn = Boolean(state.localStream.getVideoTracks().length);
       $('#local-video').srcObject = state.localStream;
       $('#local-video').style.display = 'block';
       $('#local-placeholder').style.display = 'none';
-    } catch (error) {
-      mediaError = error;
+    } else {
+      mediaError = new Error('Media is unavailable');
       state.micOn = false;
       state.cameraOn = false;
       $('#local-video').style.display = 'none';
       $('#local-placeholder').style.display = 'grid';
-      if (error.name !== 'NotAllowedError' && error.name !== 'NotFoundError') console.warn('Camera or microphone is unavailable', error);
     }
-    const joined = await api(`/api/rooms/${room.id}/join`, { method: 'POST', body: JSON.stringify({ peerId: state.peerId }) });
+    let joined = await api(`/api/rooms/${room.id}/join`, { method: 'POST', body: JSON.stringify({ peerId: state.peerId }) });
+    if (joined.status === 'waiting') {
+      state.waiting = true;
+      const admission = await waitForAdmission(room);
+      if (admission?.status !== 'admitted') throw new Error(admission?.reason || 'The host did not admit you.');
+      joined = await api(`/api/rooms/${room.id}/join`, { method: 'POST', body: JSON.stringify({ peerId: state.peerId }) });
+      state.waiting = false;
+      joinSocketRoom();
+    }
     $('#local-label').textContent = `${joined.self.name} (You)`;
     for (const peer of joined.peers) await addPeer(peer);
     state.startedAt = Date.now();
@@ -735,12 +976,14 @@ async function joinRoom(roomId) {
     connectRoomSocket();
     await syncPeers();
     refreshWorkspaceRooms();
-    if (mediaError?.name === 'NotAllowedError') toast('Camera and microphone are off. You can still join and use chat.', 'error');
+    if (mediaError) toast('Camera and microphone are off. You can still join and use chat.', 'error');
     else toast(`You're in ${room.name}.`);
   } catch (error) {
+    finishAdmission({ status: 'cancelled' });
+    if (state.room) teardownMeeting();
     if (state.currentPage === 'meeting') renderPage('home');
     state.room = null;
-    toast(error.message, 'error');
+    if (error.message !== 'The host did not admit you.') toast(error.message, 'error');
   }
 }
 
@@ -748,12 +991,15 @@ function startMeetingTimers() {
   clearInterval(state.pollTimer);
   clearInterval(state.presenceTimer);
   clearInterval(state.clockTimer);
+  clearInterval(state.statsTimer);
   state.pollTimer = window.setInterval(pollMeeting, 1100);
   state.presenceTimer = window.setInterval(() => {
     if (state.room) api(`/api/rooms/${state.room.id}/presence`, { method: 'POST', body: JSON.stringify({ peerId: state.peerId }) }).catch(() => {});
   }, 6000);
   state.clockTimer = window.setInterval(updateClock, 1000);
+  state.statsTimer = window.setInterval(refreshNetworkQuality, 5000);
   updateClock();
+  refreshNetworkQuality();
 }
 
 function updateClock() {
@@ -790,6 +1036,64 @@ async function syncPeers() {
   }
 }
 
+function clearPeerRecovery(peerId) {
+  const timer = state.recoveryTimers.get(peerId);
+  if (timer) clearTimeout(timer);
+  state.recoveryTimers.delete(peerId);
+  state.recoveryAttempts.delete(peerId);
+}
+
+function schedulePeerRecovery(peerId) {
+  if (!state.room || state.recoveryTimers.has(peerId)) return;
+  const attempt = (state.recoveryAttempts.get(peerId) || 0) + 1;
+  if (attempt > 3) {
+    toast('A teammate could not be reconnected. They may need to rejoin.', 'error');
+    return;
+  }
+  state.recoveryAttempts.set(peerId, attempt);
+  const delay = Math.min(8000, 1200 * (2 ** (attempt - 1)));
+  const timer = window.setTimeout(async () => {
+    state.recoveryTimers.delete(peerId);
+    const entry = state.connections.get(peerId);
+    if (!entry || ['connected', 'completed'].includes(entry.pc.connectionState)) return;
+    const peer = state.remotePeers.get(peerId) || entry.peer;
+    entry.pc.close();
+    state.connections.delete(peerId);
+    $(`[data-peer-id="${CSS.escape(peerId)}"]`)?.remove();
+    updateMeetingUI();
+    await addPeer(peer);
+  }, delay);
+  state.recoveryTimers.set(peerId, timer);
+}
+
+async function refreshNetworkQuality() {
+  if (!state.room || state.statsRunning || !state.connections.size) return;
+  state.statsRunning = true;
+  try {
+    const quality = [];
+    for (const entry of state.connections.values()) {
+      if (!entry.pc.getStats) continue;
+      const reports = await entry.pc.getStats();
+      let rtt = 0; let lost = 0; let received = 0;
+      reports.forEach((report) => {
+        if (report.type === 'candidate-pair' && (report.selected || report.nominated) && report.currentRoundTripTime) rtt = Math.max(rtt, report.currentRoundTripTime);
+        if (report.type === 'inbound-rtp' && report.kind === 'video') { lost += report.packetsLost || 0; received += report.packetsReceived || 0; }
+      });
+      const loss = received + lost ? lost / (received + lost) : 0;
+      quality.push(rtt > .5 || loss > .08 ? 'poor' : rtt > .25 || loss > .03 ? 'fair' : 'good');
+    }
+    const level = quality.includes('poor') ? 'poor' : quality.includes('fair') ? 'fair' : quality.length ? 'good' : 'unknown';
+    const label = { good: 'Good connection', fair: 'Fair connection', poor: 'Poor connection', unknown: 'Checking connection' }[level];
+    const status = $('#connection-status');
+    if (status) {
+      status.dataset.quality = level;
+      const span = $('span', status);
+      if (span && ![...state.connections.values()].some((entry) => entry.pc.connectionState === 'failed')) span.textContent = label;
+    }
+  } catch (error) { console.debug('Network stats unavailable', error); }
+  finally { state.statsRunning = false; }
+}
+
 async function addPeer(peer) {
   if (!state.room || state.connections.has(peer.id)) return;
   const pc = new RTCPeerConnection({ iceServers: state.iceServers });
@@ -809,7 +1113,13 @@ async function addPeer(peer) {
   pc.ondatachannel = (event) => attachDataChannel(entry, event.channel);
   pc.onconnectionstatechange = () => {
     updateMeetingUI();
-    if (pc.connectionState === 'failed') toast(`Could not connect to ${peer.name}. Try joining on the same network or configure a TURN relay.`, 'error');
+    if (['connected', 'completed'].includes(pc.connectionState)) clearPeerRecovery(peer.id);
+    else if (['disconnected', 'failed'].includes(pc.connectionState)) schedulePeerRecovery(peer.id);
+  };
+  pc.oniceconnectionstatechange = () => {
+    if (pc.iceConnectionState === 'connected' || pc.iceConnectionState === 'completed') clearPeerRecovery(peer.id);
+    else if (['disconnected', 'failed'].includes(pc.iceConnectionState)) schedulePeerRecovery(peer.id);
+    updateMeetingUI();
   };
   if (state.peerId.localeCompare(peer.id) < 0) {
     attachDataChannel(entry, pc.createDataChannel('meeting-room', { ordered: true }));
@@ -835,8 +1145,13 @@ function attachDataChannel(entry, channel) {
 
 function joinSocketRoom() {
   if (!state.socket?.connected || !state.room || !state.peerId) return;
+  if (state.waiting) {
+    state.socket.emit('room:waiting-join', { roomId: state.room.id, peerId: state.peerId });
+    return;
+  }
   state.socket.emit('room:join', { roomId: state.room.id, peerId: state.peerId }, (result) => {
     if (!result?.ok) { console.warn('Socket.IO signaling could not join this room', result?.error); return; }
+    syncParticipantState({ handRaised: state.handRaised, micOn: state.micOn, cameraOn: state.cameraOn });
     receiveSignals(true);
   });
 }
@@ -849,8 +1164,32 @@ function connectRoomSocket() {
     state.socket.on('room:peer-joined', (peer) => {
       if (peer.id !== state.peerId && !state.connections.has(peer.id)) addPeer(peer);
     });
+    state.socket.on('room:waiting-request', () => {
+      refreshWaitingParticipants();
+      toast('Someone is waiting to join.');
+    });
+    state.socket.on('room:participant-state', (participant) => {
+      const peer = state.remotePeers.get(participant.id);
+      if (!peer) return;
+      Object.assign(peer, participant);
+      const tile = $(`[data-peer-id="${CSS.escape(participant.id)}"]`);
+      const mic = $('.mic-status', tile);
+      if (mic) mic.textContent = participant.micOn === false ? '×' : '♫';
+      updateMeetingUI();
+    });
+    state.socket.on('room:reaction', ({ reaction, id }) => {
+      showReaction(reaction, state.remotePeers.get(id)?.name || 'A teammate');
+    });
     state.socket.on('room:peer-left', ({ id }) => removePeer(id));
     state.socket.on('room:signal', (signal) => processSignal(signal));
+    state.socket.on('room:admission', (result) => {
+      if (result?.status === 'admitted') {
+        state.waiting = false;
+        finishAdmission({ status: 'admitted', room: result.room });
+      } else if (result?.status === 'rejected' || result?.status === 'removed') {
+        finishAdmission(result);
+      }
+    });
     state.socket.on('connect_error', (error) => console.info('Socket.IO unavailable; using HTTP signaling.', error.message));
   }
   state.socket.auth = { csrfToken: state.csrfToken };
@@ -920,7 +1259,7 @@ function renderRemoteTile(peer, stream) {
     const placeholder = document.createElement('div'); placeholder.className = 'tile-placeholder';
     placeholder.innerHTML = '<span class="tile-person"></span>';
     const label = document.createElement('div'); label.className = 'tile-label';
-    label.innerHTML = `<span class="mic-status">♫</span><span>${escapeHtml(peer.name)}</span><span class="tile-speaking-dot"></span>`;
+    label.innerHTML = `<span class="mic-status">${peer.micOn === false ? '×' : '♫'}</span><span>${escapeHtml(peer.name)}</span><span class="tile-speaking-dot"></span>`;
     tile.append(video, placeholder, label);
     $('#stage-grid').append(tile);
   } else {
@@ -937,6 +1276,7 @@ function renderRemoteTile(peer, stream) {
 }
 
 function removePeer(peerId) {
+  clearPeerRecovery(peerId);
   const connection = state.connections.get(peerId);
   connection?.pc.close();
   state.connections.delete(peerId);
@@ -953,9 +1293,11 @@ function updateMeetingUI() {
   $('#people-heading-count').textContent = count;
   $('#stage-empty').hidden = count > 1;
   const connectionStates = [...state.connections.values()].map((entry) => entry.pc.connectionState);
+  const quality = $('#connection-status')?.dataset.quality;
+  const qualityLabel = quality && quality !== 'unknown' ? ` · ${quality[0].toUpperCase()}${quality.slice(1)} connection` : '';
   const connectionText = !connectionStates.length ? 'Waiting for teammates'
     : connectionStates.includes('failed') ? 'Connection issue'
-      : connectionStates.every((status) => status === 'connected') ? 'Connected securely'
+      : connectionStates.every((status) => status === 'connected') ? `Connected securely${qualityLabel}`
         : 'Connecting to teammates';
   $('#connection-status span').textContent = connectionText;
   $('#connection-status').classList.toggle('connection-warning', connectionText === 'Connection issue');
@@ -980,27 +1322,175 @@ function updateMeetingUI() {
   $('#toggle-chat').setAttribute('aria-label', state.chatOpen ? 'Hide meeting panel' : 'Open chat panel');
   $('#toggle-participants').classList.toggle('active', state.chatOpen && state.activeTab === 'people');
   $('#toggle-participants').setAttribute('aria-pressed', String(state.chatOpen && state.activeTab === 'people'));
+  const handButton = $('#toggle-hand');
+  if (handButton) {
+    handButton.classList.toggle('active', state.handRaised);
+    handButton.setAttribute('aria-pressed', String(state.handRaised));
+    handButton.setAttribute('aria-label', state.handRaised ? 'Lower hand' : 'Raise hand');
+    $('small', handButton).textContent = state.handRaised ? 'Lower hand' : 'Raise hand';
+  }
 }
 
 function renderPeople() {
   const list = $('#people-list');
   if (!list) return;
-  const everyone = [{ id: state.peerId, name: state.user.name, initials: state.user.initials, self: true }, ...state.remotePeers.values()];
+  const everyone = [{ id: state.peerId, name: state.user.name, initials: state.user.initials, handRaised: state.handRaised, micOn: state.micOn, self: true }, ...state.remotePeers.values()];
   list.innerHTML = '<div class="people-section-label">IN THE ROOM · ' + everyone.length + '</div>';
   for (const person of everyone) {
     const row = document.createElement('div'); row.className = 'person-row';
     const avatar = document.createElement('span'); avatar.className = 'avatar'; avatar.textContent = person.initials || person.name.slice(0, 1).toUpperCase();
     const copy = document.createElement('span'); copy.className = 'person-copy';
-    copy.innerHTML = `<strong>${escapeHtml(person.name)}${person.self ? ' (You)' : ''}</strong><small>${person.self ? 'Meeting host' : 'In this room'}</small>`;
+    const hand = person.handRaised ? ' · Hand raised' : '';
+    const media = person.self ? (state.micOn ? 'Mic on' : 'Mic off') : (person.micOn === false ? 'Mic off' : 'Mic on');
+    copy.innerHTML = `<strong>${escapeHtml(person.name)}${person.self ? ' (You)' : ''}</strong><small>${person.self ? 'Meeting host' : media + hand}</small>`;
     const presence = document.createElement('i'); presence.className = 'person-presence';
     row.append(avatar, copy, presence); list.append(row);
+  }
+  if (state.user?.id === state.room.ownerId) {
+    const controls = document.createElement('div');
+    controls.className = 'people-host-controls';
+    const waitingButton = document.createElement('button');
+    waitingButton.className = 'people-setting-button';
+    waitingButton.type = 'button';
+    waitingButton.textContent = state.room.waitingRoom ? 'Disable waiting room' : 'Enable waiting room';
+    waitingButton.addEventListener('click', () => updateRoomSettings({ waitingRoom: !state.room.waitingRoom }));
+    const lockButton = document.createElement('button');
+    lockButton.className = 'people-setting-button';
+    lockButton.type = 'button';
+    lockButton.textContent = state.room.locked ? 'Unlock meeting' : 'Lock meeting';
+    lockButton.addEventListener('click', () => updateRoomSettings({ locked: !state.room.locked }));
+    controls.append(waitingButton, lockButton);
+    list.append(controls);
+    const raisedHands = everyone.filter((person) => !person.self && person.handRaised);
+    if (raisedHands.length) {
+      const raisedHeading = document.createElement('div');
+      raisedHeading.className = 'people-section-label raised-hands-heading';
+      raisedHeading.textContent = `RAISED HANDS · ${raisedHands.length}`;
+      list.append(raisedHeading);
+      raisedHands.forEach((person) => {
+        const raisedRow = document.createElement('div');
+        raisedRow.className = 'person-row raised-hand-row';
+        raisedRow.innerHTML = `<span class="raised-hand-mark" aria-hidden="true">✋</span><span class="person-copy"><strong>${escapeHtml(person.name)}</strong><small>Wants to speak</small></span>`;
+        list.append(raisedRow);
+      });
+    }
+    if (state.waitingParticipants.length) {
+      const waitingHeading = document.createElement('div');
+      waitingHeading.className = 'people-section-label waiting-heading';
+      waitingHeading.textContent = `WAITING · ${state.waitingParticipants.length}`;
+      list.append(waitingHeading);
+      state.waitingParticipants.forEach((person) => {
+        const row = document.createElement('div');
+        row.className = 'person-row waiting-person-row';
+        row.innerHTML = `<span class="avatar">${escapeHtml(person.initials || '?')}</span><span class="person-copy"><strong>${escapeHtml(person.name)}</strong><small>Waiting for admission</small></span>`;
+        const admit = document.createElement('button');
+        admit.className = 'person-action-button'; admit.type = 'button'; admit.textContent = 'Admit';
+        admit.addEventListener('click', () => moderateRoom('admit', person.id));
+        const reject = document.createElement('button');
+        reject.className = 'person-action-button person-action-danger'; reject.type = 'button'; reject.textContent = 'Reject';
+        reject.addEventListener('click', () => moderateRoom('reject', person.id));
+        row.append(admit, reject); list.append(row);
+      });
+      const admitAll = document.createElement('button');
+      admitAll.className = 'people-admit-all'; admitAll.type = 'button'; admitAll.textContent = 'Admit all waiting participants';
+      admitAll.addEventListener('click', () => moderateRoom('admit-all'));
+      list.append(admitAll);
+    }
+    refreshWaitingParticipants();
   }
   if (everyone.length === 1) list.insertAdjacentHTML('beforeend', '<div class="secondary-empty"><strong>Room for one more.</strong><p>Invite someone and get the conversation going.</p></div>');
 }
 
+function syncParticipantState(changes = {}) {
+  if (!state.room || !state.peerId || !state.socket?.connected || state.waiting) return;
+  state.socket.emit('room:participant-state', { roomId: state.room.id, peerId: state.peerId, state: changes });
+}
+
+function showReaction(reaction, sender = 'You') {
+  const symbols = { 'thumbs-up': '👍', applause: '👏', heart: '❤️', laugh: '😂' };
+  const node = document.createElement('div');
+  node.className = 'reaction-burst';
+  node.setAttribute('role', 'status');
+  node.textContent = `${symbols[reaction] || '✨'} ${sender}`;
+  $('#toast-region').append(node);
+  window.setTimeout(() => node.remove(), 2200);
+}
+
+function sendReaction(reaction) {
+  if (!state.socket?.connected || !state.room || state.waiting) return toast('Reactions are unavailable while reconnecting.', 'error');
+  state.socket.emit('room:reaction', { roomId: state.room.id, reaction }, (result) => {
+    if (!result?.ok) toast(result?.error || 'Reaction could not be sent.', 'error');
+  });
+  showReaction(reaction);
+}
+
+function ensureInteractionControls() {
+  const center = $('.controls-center');
+  if (!center || $('#toggle-hand')) return;
+  const hand = document.createElement('button');
+  hand.className = 'control-button control-standard'; hand.id = 'toggle-hand'; hand.type = 'button'; hand.setAttribute('aria-pressed', 'false');
+  hand.innerHTML = '<span class="control-symbol" aria-hidden="true">✋</span><small>Raise hand</small>';
+  const reactions = document.createElement('div');
+  reactions.className = 'reaction-control';
+  reactions.innerHTML = '<button class="control-button control-standard" id="toggle-reactions" type="button" aria-expanded="false" aria-controls="reaction-menu"><span class="control-symbol" aria-hidden="true">☺</span><small>React</small></button><div class="reaction-menu" id="reaction-menu" hidden role="menu"><button type="button" data-reaction="thumbs-up" role="menuitem" aria-label="Thumbs up">👍</button><button type="button" data-reaction="applause" role="menuitem" aria-label="Applause">👏</button><button type="button" data-reaction="heart" role="menuitem" aria-label="Heart">❤️</button><button type="button" data-reaction="laugh" role="menuitem" aria-label="Laugh">😂</button></div>';
+  center.insertBefore(hand, center.firstChild);
+  center.insertBefore(reactions, hand.nextSibling);
+  hand.addEventListener('click', () => {
+    state.handRaised = !state.handRaised;
+    syncParticipantState({ handRaised: state.handRaised });
+    updateMeetingUI();
+  });
+  $('#toggle-reactions').addEventListener('click', () => {
+    const menu = $('#reaction-menu');
+    menu.hidden = !menu.hidden;
+    $('#toggle-reactions').setAttribute('aria-expanded', String(!menu.hidden));
+  });
+  $$('#reaction-menu [data-reaction]').forEach((button) => button.addEventListener('click', () => {
+    sendReaction(button.dataset.reaction);
+    $('#reaction-menu').hidden = true;
+    $('#toggle-reactions').setAttribute('aria-expanded', 'false');
+  }));
+}
+
+async function refreshWaitingParticipants() {
+  if (!state.room || state.user?.id !== state.room.ownerId || state.waitingListLoading) return;
+  state.waitingListLoading = true;
+  try {
+    const result = await api(`/api/rooms/${state.room.id}/waiting`);
+    state.waitingParticipants = Array.isArray(result.waiting) ? result.waiting : [];
+    const list = $('#people-list');
+    if (list && state.activeTab === 'people') renderPeople();
+  } catch {}
+  finally { state.waitingListLoading = false; }
+}
+
+async function updateRoomSettings(settings) {
+  try {
+    const result = await api(`/api/rooms/${state.room.id}/settings`, { method: 'POST', body: JSON.stringify(settings) });
+    state.room = result.room;
+    state.waitingParticipants = result.waiting || [];
+    updateMeetingUI();
+    toast('Meeting settings updated.');
+  } catch (error) { toast(error.message, 'error'); }
+}
+
+async function moderateRoom(action, peerId = '') {
+  try {
+    const result = await api(`/api/rooms/${state.room.id}/${action}`, { method: 'POST', body: JSON.stringify(peerId ? { peerId } : {}) });
+    state.waitingParticipants = result.waiting || [];
+    renderPeople();
+    toast(action === 'reject' ? 'Participant rejected.' : action === 'admit-all' ? 'Waiting participants admitted.' : 'Participant admitted.');
+  } catch (error) { toast(error.message, 'error'); }
+}
+
 function teardownMeeting() {
-  clearInterval(state.pollTimer); clearInterval(state.presenceTimer); clearInterval(state.clockTimer);
-  state.pollTimer = state.presenceTimer = state.clockTimer = null;
+  clearInterval(state.pollTimer); clearInterval(state.presenceTimer); clearInterval(state.clockTimer); clearInterval(state.statsTimer);
+  state.pollTimer = state.presenceTimer = state.clockTimer = state.statsTimer = null;
+  for (const timer of state.recoveryTimers.values()) clearTimeout(timer);
+  state.recoveryTimers.clear(); state.recoveryAttempts.clear();
+  clearInterval(state.waitingPoll); state.waitingPoll = null;
+  state.admissionResolver = null;
+  $('#waiting-room-overlay')?.remove();
   if (state.room && state.peerId && state.socket?.connected) state.socket.emit('room:leave', { roomId: state.room.id, peerId: state.peerId });
   if (state.room && state.peerId) api(`/api/rooms/${state.room.id}/leave`, { method: 'POST', body: JSON.stringify({ peerId: state.peerId }) }).catch(() => {});
   for (const connection of state.connections.values()) connection.pc.close();
@@ -1013,6 +1503,8 @@ function teardownMeeting() {
   $('#whiteboard-modal').hidden = true;
   state.whiteboardTrigger = null;
   state.peerId = ''; state.startedAt = 0; state.screenSharing = false;
+  state.waiting = false; state.waitingParticipants = [];
+  state.handRaised = false;
   state.boardStrokes = [];
   state.room = null;
 }
@@ -1330,6 +1822,8 @@ async function signOut(showToast = true) {
 }
 
 function attachEvents() {
+  ensureInteractionControls();
+  navigator.mediaDevices?.addEventListener?.('devicechange', refreshLobbyDevices);
   $$('[data-theme-toggle]').forEach((toggle) => {
     toggle.addEventListener('click', () => window.MeetingTheme?.toggle());
   });
@@ -1488,9 +1982,10 @@ function attachEvents() {
     const track = state.localStream?.getAudioTracks()[0];
     if (track) track.enabled = state.micOn;
     else if (state.micOn) await ensureMedia('audio');
+    syncParticipantState({ micOn: state.micOn });
     updateMeetingUI();
   });
-  $('#toggle-camera').addEventListener('click', () => { state.cameraOn = !state.cameraOn; setCameraVideo(); updateMeetingUI(); });
+  $('#toggle-camera').addEventListener('click', () => { state.cameraOn = !state.cameraOn; setCameraVideo(); syncParticipantState({ cameraOn: state.cameraOn }); updateMeetingUI(); });
   $('#share-screen').addEventListener('click', toggleScreenShare);
   $('#open-whiteboard').addEventListener('click', openWhiteboard);
   $('#close-whiteboard').addEventListener('click', closeBoard);
@@ -1554,11 +2049,17 @@ function attachEvents() {
   $$('[data-close-modal]').forEach((button) => button.addEventListener('click', closeModal));
   $('#modal-backdrop').addEventListener('click', (event) => { if (event.target === $('#modal-backdrop')) closeModal(); });
   window.addEventListener('keydown', (event) => {
+    const lobbyOverlay = $('#join-lobby-modal');
+    const waitingOverlay = $('#waiting-room-overlay');
     const activeDialog = !$('#whiteboard-modal').hidden
       ? $('#whiteboard-modal')
-      : (!$('#modal-backdrop').hidden ? $('.modal-card:not([hidden])') : null);
+      : (lobbyOverlay && !lobbyOverlay.hidden ? $('.join-lobby-card')
+        : (waitingOverlay && !waitingOverlay.hidden ? $('.waiting-room-card')
+          : (!$('#modal-backdrop').hidden ? $('.modal-card:not([hidden])') : null)));
     if (event.key === 'Escape') {
       if (!$('#whiteboard-modal').hidden) closeBoard();
+      else if (lobbyOverlay && !lobbyOverlay.hidden) finishJoinLobby(null);
+      else if (waitingOverlay && !waitingOverlay.hidden) finishAdmission({ status: 'cancelled' });
       else if (!$('#modal-backdrop').hidden) closeModal();
     }
     if (event.key === 'Tab' && activeDialog) {

@@ -108,7 +108,11 @@ for (const savedRoom of Array.isArray(persisted.rooms) ? persisted.rooms : []) {
     ownerName: String(savedRoom.ownerName || 'Meeting user').slice(0, 48),
     createdAt: savedRoom.createdAt || new Date().toISOString(),
     memberIds: new Set((Array.isArray(savedRoom.memberIds) ? savedRoom.memberIds : [savedRoom.ownerId]).filter((id) => !removedDemoIds.has(id))),
+    cohostIds: new Set((Array.isArray(savedRoom.cohostIds) ? savedRoom.cohostIds : []).filter((id) => !removedDemoIds.has(id))),
+    waitingRoom: savedRoom.waitingRoom === true,
+    locked: savedRoom.locked === true,
     peers: new Map(),
+    waitingPeers: new Map(),
     signals: new Map(),
   });
 }
@@ -119,6 +123,7 @@ function persistStore() {
   const savedRooms = [...rooms.values()].map((room) => ({
     id: room.id, name: room.name, ownerId: room.ownerId, ownerName: room.ownerName,
     createdAt: room.createdAt, memberIds: [...(room.memberIds || [room.ownerId])],
+    cohostIds: [...(room.cohostIds || [])], waitingRoom: room.waitingRoom === true, locked: room.locked === true,
   }));
   fs.mkdirSync(DATA_DIR, { recursive: true });
   const temporaryFile = `${STORE_FILE}.${process.pid}.tmp`;
@@ -261,10 +266,28 @@ function pruneRoom(room) {
       room.signals.delete(peerId);
     }
   }
+  for (const [peerId, peer] of room.waitingPeers || []) {
+    if (peer.lastSeen < cutoff && !peer.socketId) room.waitingPeers.delete(peerId);
+  }
 }
 
 function roomSummary(room) {
-  return { id: room.id, name: room.name, createdAt: room.createdAt, owner: room.ownerName };
+  return { id: room.id, name: room.name, ownerId: room.ownerId, createdAt: room.createdAt, owner: room.ownerName, waitingRoom: room.waitingRoom === true, locked: room.locked === true };
+}
+
+function isRoomHost(room, user) {
+  return user?.id === room.ownerId || room.cohostIds?.has(user?.id);
+}
+
+function publicWaitingPeer(peer) {
+  return { id: peer.id, name: peer.name, initials: peer.initials, requestedAt: peer.requestedAt };
+}
+
+function publicPeer(peer) {
+  return {
+    id: peer.id, name: peer.name, initials: peer.initials,
+    handRaised: peer.handRaised === true, micOn: peer.micOn !== false, cameraOn: peer.cameraOn !== false,
+  };
 }
 
 function getAuthed(req, res) {
@@ -624,14 +647,15 @@ async function handleApi(req, res, url) {
     const id = crypto.randomBytes(6).toString('hex').toUpperCase();
     const room = {
       id, name, ownerId: user.id, ownerName: user.name, createdAt: new Date().toISOString(),
-      memberIds: new Set([user.id]), peers: new Map(), signals: new Map(),
+      memberIds: new Set([user.id]), cohostIds: new Set(), waitingRoom: false, locked: false,
+      peers: new Map(), waitingPeers: new Map(), signals: new Map(),
     };
     rooms.set(id, room);
     persistStore();
     return send(res, 201, { room: roomSummary(room) });
   }
 
-  const roomMatch = route.match(/^\/api\/rooms\/([A-F0-9]{12})(?:\/(join|leave|peers|presence|signals))?$/i);
+  const roomMatch = route.match(/^\/api\/rooms\/([A-F0-9]{12})(?:\/(join|leave|peers|presence|signals|waiting|settings|admit|admit-all|reject|remove|cohost))?$/i);
   if (roomMatch) {
     const room = rooms.get(roomMatch[1].toUpperCase());
     if (!room) return send(res, 404, { error: 'This meeting could not be found.' });
@@ -645,22 +669,100 @@ async function handleApi(req, res, url) {
       const peerId = String(body.peerId || '').slice(0, 64);
       if (!/^[\w-]{8,64}$/.test(peerId)) return send(res, 400, { error: 'A valid device id is required.' });
       const peer = { id: peerId, userId: user.id, name: user.name, initials: initials(user.name), lastSeen: Date.now() };
+      if (room.locked && !isRoomHost(room, user)) return send(res, 423, { error: 'This meeting is locked by the host.' });
+      if (room.waitingRoom && !isRoomHost(room, user)) {
+        peer.requestedAt = new Date().toISOString();
+        room.waitingPeers.set(peerId, peer);
+        if (!user.isGuest) room.memberIds.add(user.id);
+        persistStore();
+        if (socketServer) {
+          for (const activePeer of room.peers.values()) {
+            if (activePeer.socketId && isRoomHost(room, users.get(activePeer.userId))) socketServer.sockets.sockets.get(activePeer.socketId)?.emit('room:waiting-request', publicWaitingPeer(peer));
+          }
+        }
+        return send(res, 200, { status: 'waiting', room: roomSummary(room), self: { id: peerId, name: peer.name, initials: peer.initials } });
+      }
       room.peers.set(peerId, peer);
       if (!user.isGuest) room.memberIds.add(user.id);
       if (!room.signals.has(peerId)) room.signals.set(peerId, []);
       persistStore();
-      const peers = [...room.peers.values()].filter((item) => item.id !== peerId).map(({ id, name, initials: mark }) => ({ id, name, initials: mark }));
+      const peers = [...room.peers.values()].filter((item) => item.id !== peerId).map(publicPeer);
       return send(res, 200, { room: roomSummary(room), peers, self: { id: peerId, name: peer.name, initials: peer.initials } });
+    }
+
+    if (action === 'waiting' && method === 'GET') {
+      const peerId = url.searchParams.get('peerId') || '';
+      if (isRoomHost(room, user)) return send(res, 200, { status: 'host', waiting: [...room.waitingPeers.values()].map(publicWaitingPeer) });
+      if (room.peers.get(peerId)?.userId === user.id) return send(res, 200, { status: 'admitted', room: roomSummary(room) });
+      const peer = room.waitingPeers.get(peerId);
+      if (!peer || peer.userId !== user.id) return send(res, 403, { error: 'Waiting-room access is not available for this participant.' });
+      return send(res, 200, { status: 'waiting', room: roomSummary(room), self: { id: peer.id, name: peer.name, initials: peer.initials } });
+    }
+
+    if (action === 'settings' && method === 'POST') {
+      if (!isRoomHost(room, user)) return send(res, 403, { error: 'Host permission is required to change meeting settings.' });
+      const body = await readJson(req);
+      if (body.waitingRoom !== undefined) room.waitingRoom = body.waitingRoom === true;
+      if (body.locked !== undefined) room.locked = body.locked === true;
+      if (!room.waitingRoom) {
+        for (const [peerId, waitingPeer] of room.waitingPeers) {
+          room.peers.set(peerId, waitingPeer);
+          room.signals.set(peerId, []);
+          room.waitingPeers.delete(peerId);
+          socketServer?.sockets.sockets.get(waitingPeer.socketId)?.emit('room:admission', { status: 'admitted', room: roomSummary(room) });
+        }
+      }
+      persistStore();
+      return send(res, 200, { room: roomSummary(room), waiting: [...room.waitingPeers.values()].map(publicWaitingPeer) });
+    }
+
+    if (['admit', 'admit-all', 'reject', 'remove', 'cohost'].includes(action) && method === 'POST') {
+      if (!isRoomHost(room, user)) return send(res, 403, { error: 'Host permission is required for this action.' });
+      const body = await readJson(req);
+      const ids = action === 'admit-all' ? [...room.waitingPeers.keys()] : [String(body.peerId || '')];
+      if (action === 'cohost') {
+        const target = room.peers.get(ids[0]) || room.waitingPeers.get(ids[0]);
+        if (!target || target.userId === room.ownerId) return send(res, 404, { error: 'Participant not found.' });
+        if (body.enabled === false) room.cohostIds.delete(target.userId); else room.cohostIds.add(target.userId);
+        persistStore();
+        return send(res, 200, { ok: true, userId: target.userId, cohost: room.cohostIds.has(target.userId) });
+      }
+      for (const peerId of ids) {
+        const waitingPeer = room.waitingPeers.get(peerId);
+        const activePeer = room.peers.get(peerId);
+        if (action === 'admit' || action === 'admit-all') {
+          if (!waitingPeer) continue;
+          room.waitingPeers.delete(peerId);
+          room.peers.set(peerId, waitingPeer);
+          room.signals.set(peerId, []);
+          socketServer?.sockets.sockets.get(waitingPeer.socketId)?.emit('room:admission', { status: 'admitted', room: roomSummary(room) });
+        } else if (action === 'reject') {
+          if (!waitingPeer) continue;
+          room.waitingPeers.delete(peerId);
+          socketServer?.sockets.sockets.get(waitingPeer.socketId)?.emit('room:admission', { status: 'rejected', reason: 'The host did not admit you.' });
+        } else if (action === 'remove') {
+          if (!activePeer || activePeer.userId === room.ownerId) continue;
+          room.peers.delete(peerId);
+          room.signals.delete(peerId);
+          socketServer?.sockets.sockets.get(activePeer.socketId)?.emit('room:admission', { status: 'removed', reason: 'You were removed by the host.' });
+          socketServer?.to(`room:${room.id}`).emit('room:peer-left', { id: peerId });
+        }
+      }
+      persistStore();
+      return send(res, 200, { ok: true, waiting: [...room.waitingPeers.values()].map(publicWaitingPeer) });
     }
 
     if (action === 'leave' && method === 'POST') {
       const body = await readJson(req);
       const peerId = String(body.peerId || '');
       const peer = room.peers.get(peerId);
-      if (!peer) return send(res, 200, { ok: true });
-      if (peer.userId !== user.id) return send(res, 403, { error: 'You cannot remove another participant.' });
-      room.peers.delete(peerId);
-      room.signals.delete(peerId);
+      const waitingPeer = room.waitingPeers.get(peerId);
+      if (!peer && !waitingPeer) return send(res, 200, { ok: true });
+      if ((peer || waitingPeer).userId !== user.id) return send(res, 403, { error: 'You cannot remove another participant.' });
+      if (peer) {
+        room.peers.delete(peerId);
+        room.signals.delete(peerId);
+      } else room.waitingPeers.delete(peerId);
       return send(res, 200, { ok: true });
     }
 
@@ -675,7 +777,7 @@ async function handleApi(req, res, url) {
     if (action === 'peers' && method === 'GET') {
       const peerId = url.searchParams.get('peerId') || '';
       if (room.peers.get(peerId)?.userId !== user.id) return send(res, 403, { error: 'Join the meeting to view participants.' });
-      return send(res, 200, { peers: [...room.peers.values()].map(({ id, name, initials: mark }) => ({ id, name, initials: mark })) });
+      return send(res, 200, { peers: [...room.peers.values()].map(publicPeer) });
     }
 
     if (action === 'signals' && method === 'GET') {
@@ -744,18 +846,39 @@ function attachSocketHandlers(io) {
       const { roomId, peerId } = membership;
       const room = rooms.get(roomId);
       const peer = room?.peers.get(peerId);
+      const waitingPeer = room?.waitingPeers.get(peerId);
       socket.leave(`room:${roomId}`);
-      if (peer?.socketId === socket.id) {
+      if (waitingPeer?.socketId === socket.id) {
+        if (removePeer) room.waitingPeers.delete(peerId);
+        else delete waitingPeer.socketId;
+      } else if (peer?.socketId === socket.id) {
         if (removePeer) {
           room.peers.delete(peerId);
           room.signals.delete(peerId);
           socket.to(`room:${roomId}`).emit('room:peer-left', { id: peerId });
         } else {
           delete peer.socketId;
+          socket.to(`room:${roomId}`).emit('room:peer-left', { id: peerId, temporary: true });
         }
       }
       membership = null;
     };
+
+    socket.on('room:waiting-join', (data = {}, ack) => {
+      const roomId = String(data.roomId || '').toUpperCase();
+      const peerId = String(data.peerId || '');
+      const room = rooms.get(roomId);
+      const peer = room?.waitingPeers.get(peerId);
+      if (!room || !peer || peer.userId !== socket.data.user.id || !/^[A-F0-9]{12}$/i.test(roomId) || !/^[\w-]{8,64}$/.test(peerId)) {
+        return reply(ack, { ok: false, error: 'Waiting-room membership could not be verified.' });
+      }
+      leaveRoom();
+      membership = { roomId, peerId, waiting: true };
+      peer.socketId = socket.id;
+      peer.lastSeen = Date.now();
+      socket.join(`room:${roomId}`);
+      reply(ack, { ok: true });
+    });
 
     socket.on('room:join', (data = {}, ack) => {
       const roomId = String(data.roomId || '').toUpperCase();
@@ -770,7 +893,34 @@ function attachSocketHandlers(io) {
       peer.socketId = socket.id;
       peer.lastSeen = Date.now();
       socket.join(`room:${roomId}`);
-      socket.to(`room:${roomId}`).emit('room:peer-joined', { id: peer.id, name: peer.name, initials: peer.initials });
+      socket.to(`room:${roomId}`).emit('room:peer-joined', publicPeer(peer));
+      reply(ack, { ok: true });
+    });
+
+    socket.on('room:participant-state', (data = {}, ack) => {
+      const room = membership && rooms.get(membership.roomId);
+      const peer = room?.peers.get(membership.peerId);
+      const statePayload = data.state && typeof data.state === 'object' ? data.state : {};
+      const validBoolean = (value) => typeof value === 'boolean';
+      if (!room || !peer || data.roomId !== membership.roomId || data.peerId !== membership.peerId
+        || (statePayload.handRaised !== undefined && !validBoolean(statePayload.handRaised))
+        || (statePayload.micOn !== undefined && !validBoolean(statePayload.micOn))
+        || (statePayload.cameraOn !== undefined && !validBoolean(statePayload.cameraOn))) {
+        return reply(ack, { ok: false, error: 'Invalid participant state.' });
+      }
+      for (const key of ['handRaised', 'micOn', 'cameraOn']) if (statePayload[key] !== undefined) peer[key] = statePayload[key];
+      socket.to(`room:${membership.roomId}`).emit('room:participant-state', { id: peer.id, ...publicPeer(peer) });
+      reply(ack, { ok: true });
+    });
+
+    socket.on('room:reaction', (data = {}, ack) => {
+      const room = membership && rooms.get(membership.roomId);
+      const allowedReactions = new Set(['thumbs-up', 'applause', 'heart', 'laugh']);
+      const reaction = String(data.reaction || '');
+      if (!room || !room.peers.has(membership.peerId) || data.roomId !== membership.roomId || !allowedReactions.has(reaction)) {
+        return reply(ack, { ok: false, error: 'Invalid reaction.' });
+      }
+      socket.to(`room:${membership.roomId}`).emit('room:reaction', { id: membership.peerId, reaction });
       reply(ack, { ok: true });
     });
 
