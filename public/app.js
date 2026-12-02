@@ -73,7 +73,7 @@ const state = {
   boardColor: '#456b4a', boardWidth: 3, boardTool: 'pen', boardErase: false, boardGrid: true, boardStrokes: [], boardRedo: [], boardSelection: null, fileTransfers: new Map(),
   lobbyStream: null, lobbyAudioContext: null, lobbyMeterFrame: 0, lobbyReady: false, lobbyPreparing: false,
   waiting: false, waitingPoll: null, admissionResolver: null, waitingParticipants: [], waitingListLoading: false,
-  handRaised: false, reactionTimer: null, socketRoomReady: false, recording: false, recorder: null, recordingChunks: [], transcript: '', speechRecognition: null,
+  handRaised: false, reactionTimer: null, socketRoomReady: false, recording: false, recorder: null, recordingChunks: [], recordingCanvas: null, recordingFrame: 0, transcript: '', speechRecognition: null,
 };
 
 function toast(message, kind = 'success') {
@@ -1254,7 +1254,7 @@ function connectRoomSocket() {
       }
     });
     state.socket.on('connect_error', (error) => console.info('Socket.IO unavailable; using HTTP signaling.', error.message));
-    state.socket.on('disconnect', () => { state.socketRoomReady = false; });
+    state.socket.on('disconnect', () => { state.socketRoomReady = false; if (state.room && navigator.onLine) window.setTimeout(() => connectRoomSocket(), 1200); });
   }
   state.socket.auth = { csrfToken: state.csrfToken };
   if (state.socket.connected) joinSocketRoom(); else state.socket.connect();
@@ -1601,16 +1601,31 @@ function toggleRecording() {
     return;
   }
   if (!state.localStream || typeof MediaRecorder === 'undefined') return toast('Recording is not available in this browser.', 'error');
+  const recordingStream = createRecordingStream();
   const mimeType = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'].find((type) => MediaRecorder.isTypeSupported(type));
-  try { state.recorder = new MediaRecorder(state.localStream, mimeType ? { mimeType } : undefined); } catch (error) { return toast(`Recording could not start: ${error.message}`, 'error'); }
+  try { state.recorder = new MediaRecorder(recordingStream, mimeType ? { mimeType } : undefined); } catch (error) { return toast(`Recording could not start: ${error.message}`, 'error'); }
   state.recordingChunks = [];
   state.recorder.ondataavailable = (event) => { if (event.data.size) state.recordingChunks.push(event.data); };
-  state.recorder.onstop = () => {
-    const blob = new Blob(state.recordingChunks, { type: state.recorder.mimeType || 'video/webm' });
-    const link = document.createElement('a'); link.href = URL.createObjectURL(blob); link.download = `meeting-${new Date().toISOString().replace(/[:.]/g, '-')}.webm`; link.click();
+  state.recorder.onstop = async () => {
+    const blob = new Blob(state.recordingChunks, { type: state.recorder?.mimeType || 'video/webm' });
+    cancelAnimationFrame(state.recordingFrame); state.recordingCanvas = null;
+    const name = `meeting-${new Date().toISOString().replace(/[:.]/g, '-')}.webm`; await rememberFile({ name, size: blob.size, type: blob.type, blob });
+    const link = document.createElement('a'); link.href = URL.createObjectURL(blob); link.download = name; link.click();
     window.setTimeout(() => URL.revokeObjectURL(link.href), 1000); state.recordingChunks = []; state.recorder = null; state.recording = false; updateRecordingUI(); toast('Recording downloaded.');
   };
   state.recorder.start(1000); state.recording = true; updateRecordingUI(); toast('Recording started.');
+}
+
+function createRecordingStream() {
+  if (!HTMLCanvasElement.prototype.captureStream) return state.localStream;
+  const canvas = document.createElement('canvas'); canvas.width = 1280; canvas.height = 720; state.recordingCanvas = canvas;
+  const context = canvas.getContext('2d'); const videos = [$('#local-video'), ...$$('.remote-tile video')];
+  const draw = () => { context.fillStyle = '#111827'; context.fillRect(0, 0, canvas.width, canvas.height); const columns = videos.length > 1 ? 2 : 1; const rows = Math.ceil(videos.length / columns); const width = canvas.width / columns; const height = canvas.height / rows; videos.forEach((video, index) => { if (video?.readyState >= 2) { const x = (index % columns) * width; const y = Math.floor(index / columns) * height; context.drawImage(video, x, y, width, height); } }); state.recordingFrame = requestAnimationFrame(draw); };
+  draw();
+  const stream = canvas.captureStream(30);
+  const tracks = [state.localStream, ...[...state.connections.values()].map((entry) => entry.stream)].flatMap((item) => item?.getAudioTracks?.() || []);
+  for (const track of tracks) if (!stream.getAudioTracks().some((existing) => existing.id === track.id)) stream.addTrack(track);
+  return stream;
 }
 
 function updateRecordingUI() {
@@ -1629,9 +1644,9 @@ function toggleTranscript() {
   recognition.start(); state.speechRecognition = recognition; $('#toggle-transcript').classList.add('active'); toast('Live transcript started. Click again to download it.');
 }
 
-function downloadTranscript() {
+async function downloadTranscript() {
   if (!state.transcript.trim()) return toast('No transcript has been captured yet.', 'error');
-  const blob = new Blob([state.transcript], { type: 'text/plain;charset=utf-8' }); const link = document.createElement('a'); link.href = URL.createObjectURL(blob); link.download = `meeting-transcript-${new Date().toISOString().slice(0, 10)}.txt`; link.click(); window.setTimeout(() => URL.revokeObjectURL(link.href), 1000); state.transcript = '';
+  const blob = new Blob([state.transcript], { type: 'text/plain;charset=utf-8' }); const name = `meeting-transcript-${new Date().toISOString().slice(0, 10)}.txt`; await rememberFile({ name, size: blob.size, type: blob.type, blob }); const link = document.createElement('a'); link.href = URL.createObjectURL(blob); link.download = name; link.click(); window.setTimeout(() => URL.revokeObjectURL(link.href), 1000); state.transcript = '';
 }
 
 async function refreshWaitingParticipants() {
@@ -2085,7 +2100,7 @@ function moveBoardStroke(event) {
 function endBoardStroke() {
   if (!state.boardDrawing) return;
   state.boardDrawing = false;
-  if (state.boardSelection) { broadcast({ kind: 'whiteboard:object-update', object: state.boardSelection.stroke }); state.boardSelection = null; redrawBoard(); return; }
+  if (state.boardSelection) { const selected = state.boardSelection.stroke; broadcast({ kind: 'whiteboard:object-update', object: selected }); state.boardSelection = { stroke: selected, start: null, resizing: false, original: selected.points?.map((item) => ({ ...item })) || { x: selected.x, y: selected.y, width: selected.width, height: selected.height } }; redrawBoard(); return; }
   if (state.currentStroke.length > 1) {
     const points = state.boardErase || state.boardTool === 'pen' ? state.currentStroke : shapePoints(state.boardTool, state.currentStroke[0], state.currentStroke.at(-1));
     const highlighter = state.boardTool === 'highlighter';
@@ -2128,6 +2143,11 @@ function redrawBoard() {
   const rect = canvas.getBoundingClientRect(); const context = canvas.getContext('2d');
   context.clearRect(0, 0, rect.width, rect.height);
   for (const stroke of state.boardStrokes) paintBoardStroke(stroke);
+  if (state.boardSelection?.stroke) {
+    const stroke = state.boardSelection.stroke; const points = stroke.points || [{ x: stroke.x, y: stroke.y }, { x: stroke.x + stroke.width, y: stroke.y + stroke.height }];
+    const xs = points.map((point) => point.x * rect.width); const ys = points.map((point) => point.y * rect.height); const left = Math.min(...xs) - 5; const top = Math.min(...ys) - 5; const width = Math.max(...xs) - Math.min(...xs) + 10; const height = Math.max(...ys) - Math.min(...ys) + 10;
+    context.save(); context.strokeStyle = '#5865F2'; context.setLineDash([5, 4]); context.strokeRect(left, top, width, height); context.setLineDash([]); context.fillStyle = '#5865F2'; [[left, top], [left + width, top], [left, top + height], [left + width, top + height]].forEach(([x, y]) => context.fillRect(x - 4, y - 4, 8, 8)); context.restore();
+  }
 }
 
 function clearBoard(announce = true) {
@@ -2173,6 +2193,8 @@ async function signOut(showToast = true) {
 function attachEvents() {
   ensureInteractionControls();
   ensureMeetingTools();
+  window.addEventListener('online', () => { if (state.room) { toast('Connection restored. Rejoining the meeting.'); connectRoomSocket(); for (const peerId of state.connections.keys()) schedulePeerRecovery(peerId); } });
+  window.addEventListener('offline', () => toast('You are offline. Reconnecting when the network returns.', 'error'));
   upgradePremiumIcons();
   navigator.mediaDevices?.addEventListener?.('devicechange', refreshLobbyDevices);
   $$('[data-theme-toggle]').forEach((toggle) => {
