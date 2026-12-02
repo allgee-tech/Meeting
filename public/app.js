@@ -709,8 +709,10 @@ async function loadSharedFileLibrary(container) {
       request.onerror = () => reject(request.error || new Error('Could not read shared files.'));
     });
     database.close(); database = null;
+    let serverArtifacts = [];
+    try { serverArtifacts = (await api('/api/artifacts')).artifacts || []; } catch { /* local files remain available if the server library is unavailable */ }
     container.replaceChildren();
-    if (!files.length) { container.append(makeEmptyState('No files shared yet.', 'Share a file while you are in a meeting.')); return; }
+    if (!files.length && !serverArtifacts.length) { container.append(makeEmptyState('No files shared yet.', 'Share a file while you are in a meeting.')); return; }
     for (const file of files) {
       const row = document.createElement('div'); row.className = 'secondary-list-item';
       const icon = document.createElement('span'); icon.className = 'secondary-list-icon'; icon.textContent = '↧';
@@ -719,6 +721,15 @@ async function loadSharedFileLibrary(container) {
       const date = new Date(file.createdAt);
       const detail = document.createElement('small'); detail.textContent = formatBytes(file.size) + ' · ' + date.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
       const download = document.createElement('a'); download.className = 'link-button'; download.href = URL.createObjectURL(file.blob); download.download = file.name; download.textContent = 'Download ↗';
+      copy.append(name, detail); row.append(icon, copy, download); container.append(row);
+    }
+    for (const file of serverArtifacts) {
+      const row = document.createElement('div'); row.className = 'secondary-list-item';
+      const icon = document.createElement('span'); icon.className = 'secondary-list-icon'; icon.textContent = file.kind === 'recording' ? '●' : '≡';
+      const copy = document.createElement('div'); copy.className = 'secondary-list-copy';
+      const name = document.createElement('strong'); name.textContent = file.name;
+      const detail = document.createElement('small'); detail.textContent = `${file.kind} · ${formatBytes(file.size)} · ${file.roomName}`;
+      const download = document.createElement('a'); download.className = 'link-button'; download.href = file.downloadUrl; download.download = file.name; download.textContent = 'Download ↗';
       copy.append(name, detail); row.append(icon, copy, download); container.append(row);
     }
   } catch (error) {
@@ -1600,6 +1611,7 @@ function toggleRecording() {
     state.recorder?.stop();
     return;
   }
+  if (!state.room || state.user?.id !== state.room.ownerId) return toast('Only the meeting host can record.', 'error');
   if (!state.localStream || typeof MediaRecorder === 'undefined') return toast('Recording is not available in this browser.', 'error');
   const recordingStream = createRecordingStream();
   const mimeType = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'].find((type) => MediaRecorder.isTypeSupported(type));
@@ -1609,7 +1621,7 @@ function toggleRecording() {
   state.recorder.onstop = async () => {
     const blob = new Blob(state.recordingChunks, { type: state.recorder?.mimeType || 'video/webm' });
     cancelAnimationFrame(state.recordingFrame); state.recordingCanvas = null;
-    const name = `meeting-${new Date().toISOString().replace(/[:.]/g, '-')}.webm`; await rememberFile({ name, size: blob.size, type: blob.type, blob });
+    const name = `meeting-${new Date().toISOString().replace(/[:.]/g, '-')}.webm`; await rememberFile({ name, size: blob.size, type: blob.type, blob }); await uploadArtifact('recording', blob, name);
     const link = document.createElement('a'); link.href = URL.createObjectURL(blob); link.download = name; link.click();
     window.setTimeout(() => URL.revokeObjectURL(link.href), 1000); state.recordingChunks = []; state.recorder = null; state.recording = false; updateRecordingUI(); toast('Recording downloaded.');
   };
@@ -1646,7 +1658,16 @@ function toggleTranscript() {
 
 async function downloadTranscript() {
   if (!state.transcript.trim()) return toast('No transcript has been captured yet.', 'error');
-  const blob = new Blob([state.transcript], { type: 'text/plain;charset=utf-8' }); const name = `meeting-transcript-${new Date().toISOString().slice(0, 10)}.txt`; await rememberFile({ name, size: blob.size, type: blob.type, blob }); const link = document.createElement('a'); link.href = URL.createObjectURL(blob); link.download = name; link.click(); window.setTimeout(() => URL.revokeObjectURL(link.href), 1000); state.transcript = '';
+  const blob = new Blob([state.transcript], { type: 'text/plain;charset=utf-8' }); const name = `meeting-transcript-${new Date().toISOString().slice(0, 10)}.txt`; await rememberFile({ name, size: blob.size, type: blob.type, blob }); await uploadArtifact('transcript', blob, name); const link = document.createElement('a'); link.href = URL.createObjectURL(blob); link.download = name; link.click(); window.setTimeout(() => URL.revokeObjectURL(link.href), 1000); state.transcript = '';
+}
+
+async function uploadArtifact(kind, blob, name) {
+  if (!state.room || !blob?.size) return;
+  const id = crypto.randomUUID(); const chunkSize = 600 * 1024; const total = Math.ceil(blob.size / chunkSize);
+  for (let index = 0; index < total; index++) {
+    const chunk = blob.slice(index * chunkSize, Math.min(blob.size, (index + 1) * chunkSize)); const data = await new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result).split(',')[1]); reader.onerror = () => reject(reader.error); reader.readAsDataURL(chunk); });
+    await api(`/api/rooms/${state.room.id}/artifacts`, { method: 'POST', body: JSON.stringify({ id, kind, name, type: blob.type, index, total, data }) });
+  }
 }
 
 async function refreshWaitingParticipants() {

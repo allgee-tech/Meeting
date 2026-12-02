@@ -85,6 +85,7 @@ const SESSION_SECRET = process.env.SESSION_SECRET || persisted.sessionSecret || 
 const users = new Map();
 const sessions = new Map();
 const rooms = new Map();
+const artifactUploads = new Map();
 const removedDemoIds = new Set();
 const DUMMY_AUTH_SALT = crypto.randomBytes(16).toString('hex');
 
@@ -114,6 +115,7 @@ for (const savedRoom of Array.isArray(persisted.rooms) ? persisted.rooms : []) {
     peers: new Map(),
     waitingPeers: new Map(),
     signals: new Map(),
+    artifacts: Array.isArray(savedRoom.artifacts) ? savedRoom.artifacts : [],
   });
 }
 
@@ -123,7 +125,7 @@ function persistStore() {
   const savedRooms = [...rooms.values()].map((room) => ({
     id: room.id, name: room.name, ownerId: room.ownerId, ownerName: room.ownerName,
     createdAt: room.createdAt, memberIds: [...(room.memberIds || [room.ownerId])],
-    cohostIds: [...(room.cohostIds || [])], waitingRoom: room.waitingRoom === true, locked: room.locked === true,
+    cohostIds: [...(room.cohostIds || [])], waitingRoom: room.waitingRoom === true, locked: room.locked === true, artifacts: room.artifacts || [],
   }));
   fs.mkdirSync(DATA_DIR, { recursive: true });
   const temporaryFile = `${STORE_FILE}.${process.pid}.tmp`;
@@ -633,6 +635,32 @@ async function handleApi(req, res, url) {
   }
   if (method === 'POST' && !requireCsrf(req, session)) return send(res, 403, { error: 'Request token is invalid. Refresh and try again.' });
 
+  const artifactMatch = route.match(/^\/api\/rooms\/([A-F0-9]{12})\/artifacts(?:\/([\w-]+))?$/i);
+  if (route === '/api/artifacts' && method === 'GET') {
+    const artifacts = [...rooms.values()].filter((room) => room.ownerId === user.id || room.memberIds?.has(user.id)).flatMap((room) => (room.artifacts || []).map(({ fileName, ...artifact }) => ({ ...artifact, roomId: room.id, roomName: room.name, downloadUrl: `/api/rooms/${room.id}/artifacts/${artifact.id}` })));
+    return send(res, 200, { artifacts: artifacts.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)) });
+  }
+  if (artifactMatch && ['GET', 'POST'].includes(method)) {
+    const room = rooms.get(artifactMatch[1].toUpperCase());
+    if (!room) return send(res, 404, { error: 'This meeting could not be found.' });
+    if (user.isGuest || (!room.memberIds?.has(user.id) && room.ownerId !== user.id)) return send(res, 403, { error: 'Meeting access is required.' });
+    if (method === 'GET' && !artifactMatch[2]) return send(res, 200, { artifacts: (room.artifacts || []).map(({ fileName, ...artifact }) => ({ ...artifact, downloadUrl: `/api/rooms/${room.id}/artifacts/${artifact.id}` })) });
+    if (method === 'GET' && artifactMatch[2]) {
+      const artifact = (room.artifacts || []).find((item) => item.id === artifactMatch[2]);
+      if (!artifact) return send(res, 404, { error: 'Artifact not found.' });
+      const filePath = path.join(DATA_DIR, 'artifacts', room.id, artifact.fileName);
+      if (!fs.existsSync(filePath)) return send(res, 404, { error: 'Artifact file is unavailable.' });
+      const data = fs.readFileSync(filePath); res.writeHead(200, { 'Content-Type': artifact.type, 'Content-Length': data.length, 'Content-Disposition': `attachment; filename="${artifact.name.replace(/[^\w.-]+/g, '_')}"`, 'Cache-Control': 'private, max-age=3600' }); res.end(data); return;
+    }
+    const body = await readJson(req); const kind = body.kind === 'recording' ? 'recording' : body.kind === 'transcript' ? 'transcript' : '';
+    const id = String(body.id || '').replace(/[^a-zA-Z0-9-]/g, '').slice(0, 64); const index = Number(body.index); const total = Number(body.total); const encoded = String(body.data || '');
+    if (!kind || !id || !Number.isInteger(index) || !Number.isInteger(total) || total < 1 || total > 1000 || index < 0 || index >= total || encoded.length > 850000) return send(res, 400, { error: 'Invalid artifact chunk.' });
+    const key = `${room.id}:${id}`; const upload = artifactUploads.get(key) || { kind, id, total, chunks: new Array(total), name: String(body.name || `${kind}-${id}`).slice(0, 180), type: String(body.type || 'application/octet-stream').slice(0, 120) }; upload.chunks[index] = Buffer.from(encoded, 'base64'); artifactUploads.set(key, upload);
+    if (upload.chunks.some((chunk) => !chunk)) return send(res, 202, { ok: true, complete: false });
+    const buffer = Buffer.concat(upload.chunks); const dir = path.join(DATA_DIR, 'artifacts', room.id); fs.mkdirSync(dir, { recursive: true }); const fileName = `${id}.${kind === 'recording' ? 'webm' : 'txt'}`; fs.writeFileSync(path.join(dir, fileName), buffer, { mode: 0o600 });
+    const artifact = { id, kind, name: upload.name, type: upload.type, size: buffer.length, createdAt: new Date().toISOString(), fileName }; room.artifacts = [...(room.artifacts || []).filter((item) => item.id !== id), artifact]; artifactUploads.delete(key); persistStore(); return send(res, 201, { ok: true, complete: true, artifact: { ...artifact, downloadUrl: `/api/rooms/${room.id}/artifacts/${id}` } });
+  }
+
   if (route === '/api/rooms' && method === 'GET') {
     const visibleRooms = [...rooms.values()]
       .filter((room) => room.ownerId === user.id || room.memberIds?.has(user.id))
@@ -648,7 +676,7 @@ async function handleApi(req, res, url) {
     const room = {
       id, name, ownerId: user.id, ownerName: user.name, createdAt: new Date().toISOString(),
       memberIds: new Set([user.id]), cohostIds: new Set(), waitingRoom: false, locked: false,
-      peers: new Map(), waitingPeers: new Map(), signals: new Map(),
+      peers: new Map(), waitingPeers: new Map(), signals: new Map(), artifacts: [],
     };
     rooms.set(id, room);
     persistStore();
