@@ -1,6 +1,7 @@
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
 let updateWelcomeParallax = () => {};
+const REACTION_EMOJIS = { 'thumbs-up': '👍', applause: '👏', heart: '❤️', laugh: '😂', surprised: '😮', sad: '😢', celebrate: '🎉', pray: '🙏' };
 
 const premiumIconPaths = {
   'arrow-up-right': '<path d="M5 19 19 5M8 5h11v11"/>',
@@ -1487,6 +1488,7 @@ function showReaction(reaction, sender = 'You') {
   const node = document.createElement('div');
   node.className = 'reaction-burst';
   node.setAttribute('role', 'status');
+  node.textContent = `${REACTION_EMOJIS[reaction] || '✨'} ${sender}`;
   node.textContent = `${reaction.replace('-', ' ')} · ${sender}`;
   $('#toast-region').append(node);
   window.setTimeout(() => node.remove(), 2200);
@@ -1535,11 +1537,16 @@ function ensureInteractionControls() {
   reactionDivider.className = 'reaction-menu-divider';
   reactionDivider.setAttribute('role', 'separator');
   menu.append(reactionDivider, reactionRow);
+  const zoomReactionLabels = { 'thumbs-up': 'Like', applause: 'Applause', heart: 'Heart', laugh: 'Laugh', surprised: 'Wow', sad: 'Sad', celebrate: 'Celebrate', pray: 'Thanks' };
+  for (const [reaction, label] of [['surprised', 'Wow'], ['sad', 'Sad'], ['celebrate', 'Celebrate'], ['pray', 'Thanks']]) {
+    const button = document.createElement('button');
+    button.type = 'button'; button.dataset.reaction = reaction; button.setAttribute('role', 'menuitem'); button.setAttribute('aria-label', label); menu.appendChild(button);
+  }
+  const zoomReactionEmojis = REACTION_EMOJIS;
   const reactionIcons = { 'thumbs-up': 'thumbs-up', applause: 'applause', heart: 'heart', laugh: 'laugh' };
   const reactionEmojis = { 'thumbs-up': '👍', applause: '👏', heart: '❤️', laugh: '😂' };
   $$('#reaction-menu [data-reaction]').forEach((button) => {
-    button.innerHTML = `<span class="reaction-emoji">${reactionEmojis[button.dataset.reaction]}</span><span class="reaction-choice-label">${button.getAttribute('aria-label')}</span>`;
-    button.insertAdjacentHTML('afterbegin', premiumIcon(reactionIcons[button.dataset.reaction]));
+    button.innerHTML = `<span class="reaction-emoji">${zoomReactionEmojis[button.dataset.reaction]}</span><span class="reaction-choice-label">${zoomReactionLabels[button.dataset.reaction]}</span>`;
     reactionRow.append(button);
   });
   hand.addEventListener('click', () => {

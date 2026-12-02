@@ -916,7 +916,7 @@ function attachSocketHandlers(io) {
 
     socket.on('room:reaction', (data = {}, ack) => {
       const room = membership && rooms.get(membership.roomId);
-      const allowedReactions = new Set(['thumbs-up', 'applause', 'heart', 'laugh']);
+      const allowedReactions = new Set(['thumbs-up', 'applause', 'heart', 'laugh', 'surprised', 'sad', 'celebrate', 'pray']);
       const reaction = String(data.reaction || '');
       if (!room || !room.peers.has(membership.peerId) || data.roomId !== membership.roomId || !allowedReactions.has(reaction)) {
         return reply(ack, { ok: false, error: 'Invalid reaction.' });
