@@ -274,7 +274,7 @@ function pruneRoom(room) {
 }
 
 function roomSummary(room) {
-  return { id: room.id, name: room.name, ownerId: room.ownerId, createdAt: room.createdAt, owner: room.ownerName, waitingRoom: room.waitingRoom === true, locked: room.locked === true };
+  return { id: room.id, name: room.name, ownerId: room.ownerId, createdAt: room.createdAt, owner: room.ownerName, waitingRoom: room.waitingRoom === true, locked: room.locked === true, artifactCount: (room.artifacts || []).length };
 }
 
 function isRoomHost(room, user) {
@@ -683,7 +683,7 @@ async function handleApi(req, res, url) {
     return send(res, 201, { room: roomSummary(room) });
   }
 
-  const roomMatch = route.match(/^\/api\/rooms\/([A-F0-9]{12})(?:\/(join|leave|peers|presence|signals|waiting|settings|admit|admit-all|reject|remove|cohost))?$/i);
+  const roomMatch = route.match(/^\/api\/rooms\/([A-F0-9]{12})(?:\/(join|leave|peers|presence|signals|waiting|settings|admit|admit-all|reject|remove|cohost|end))?$/i);
   if (roomMatch) {
     const room = rooms.get(roomMatch[1].toUpperCase());
     if (!room) return send(res, 404, { error: 'This meeting could not be found.' });
@@ -742,6 +742,13 @@ async function handleApi(req, res, url) {
       }
       persistStore();
       return send(res, 200, { room: roomSummary(room), waiting: [...room.waitingPeers.values()].map(publicWaitingPeer) });
+    }
+
+    if (action === 'end' && method === 'POST') {
+      if (!isRoomHost(room, user)) return send(res, 403, { error: 'Host permission is required to end this meeting.' });
+      for (const peer of room.peers.values()) if (peer.userId !== room.ownerId) socketServer?.sockets.sockets.get(peer.socketId)?.emit('room:admission', { status: 'ended', reason: 'The host ended the meeting.' });
+      room.peers.clear(); room.waitingPeers.clear(); room.signals.clear(); room.endedAt = new Date().toISOString(); persistStore();
+      return send(res, 200, { ok: true, room: roomSummary(room) });
     }
 
     if (['admit', 'admit-all', 'reject', 'remove', 'cohost'].includes(action) && method === 'POST') {

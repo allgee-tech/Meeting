@@ -596,7 +596,8 @@ function createRoomCard(room, compact = false) {
   const meta = document.createElement('div'); meta.className = 'event-meta';
   const created = document.createElement('span'); created.textContent = validDate ? date.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : 'Meeting room';
   const people = document.createElement('span'); people.textContent = room.participantCount + ' ' + (room.participantCount === 1 ? 'person' : 'people') + ' active';
-  meta.append(created, people); info.append(titleRow, owner, meta);
+  const artifacts = document.createElement('span'); artifacts.textContent = `${room.artifactCount || 0} saved artifact${room.artifactCount === 1 ? '' : 's'}`;
+  meta.append(created, people, artifacts); info.append(titleRow, owner, meta);
   const join = document.createElement('button'); join.className = 'event-join'; join.type = 'button'; join.dataset.joinRoomId = room.id;
   join.append(document.createTextNode('Join '));
   const arrow = document.createElement('span'); arrow.textContent = '↗'; join.append(arrow);
@@ -1260,6 +1261,8 @@ function connectRoomSocket() {
       if (result?.status === 'admitted') {
         state.waiting = false;
         finishAdmission({ status: 'admitted', room: result.room });
+      } else if (result?.status === 'ended') {
+        teardownMeeting(); state.currentPage = 'home'; renderPage('home'); toast('The host ended the meeting.');
       } else if (result?.status === 'rejected' || result?.status === 'removed') {
         finishAdmission(result);
       }
@@ -1393,6 +1396,8 @@ function updateMeetingUI() {
   $('#share-screen').setAttribute('aria-pressed', String(state.screenSharing));
   $('#share-screen').setAttribute('aria-label', state.screenSharing ? 'Stop screen sharing' : 'Share screen');
   $('#share-screen small').textContent = state.screenSharing ? 'Stop sharing' : 'Share screen';
+  const endMeetingButton = $('#end-meeting-for-all');
+  if (endMeetingButton) endMeetingButton.hidden = state.user?.id !== state.room.ownerId;
   $('#toggle-chat').classList.toggle('active', state.chatOpen && state.activeTab === 'chat');
   $('#toggle-chat').setAttribute('aria-pressed', String(state.chatOpen && state.activeTab === 'chat'));
   $('#toggle-chat').setAttribute('aria-label', state.chatOpen ? 'Hide meeting panel' : 'Open chat panel');
@@ -1604,6 +1609,15 @@ function ensureMeetingTools() {
   left.append(recording, transcript);
   recording.addEventListener('click', toggleRecording);
   transcript.addEventListener('click', toggleTranscript);
+  const end = document.createElement('button'); end.className = 'control-button control-standard host-end-control'; end.id = 'end-meeting-for-all'; end.type = 'button'; end.innerHTML = `<span class="control-symbol">${premiumIcon('x')}</span><small>End meeting</small>`;
+  end.addEventListener('click', endMeetingForAll); $('.controls-right')?.prepend(end);
+}
+
+async function endMeetingForAll() {
+  if (!state.room || state.user?.id !== state.room.ownerId) return toast('Only the host can end the meeting.', 'error');
+  if (!window.confirm('End this meeting for everyone?')) return;
+  try { await api(`/api/rooms/${state.room.id}/end`, { method: 'POST', body: '{}' }); teardownMeeting(); state.currentPage = 'home'; renderPage('home'); toast('Meeting ended for everyone.'); }
+  catch (error) { toast(error.message, 'error'); }
 }
 
 function toggleRecording() {
@@ -1666,7 +1680,13 @@ async function uploadArtifact(kind, blob, name) {
   const id = crypto.randomUUID(); const chunkSize = 600 * 1024; const total = Math.ceil(blob.size / chunkSize);
   for (let index = 0; index < total; index++) {
     const chunk = blob.slice(index * chunkSize, Math.min(blob.size, (index + 1) * chunkSize)); const data = await new Promise((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result).split(',')[1]); reader.onerror = () => reject(reader.error); reader.readAsDataURL(chunk); });
-    await api(`/api/rooms/${state.room.id}/artifacts`, { method: 'POST', body: JSON.stringify({ id, kind, name, type: blob.type, index, total, data }) });
+    let uploaded = false; let lastError;
+    for (let attempt = 1; attempt <= 3 && !uploaded; attempt++) {
+      try { await api(`/api/rooms/${state.room.id}/artifacts`, { method: 'POST', body: JSON.stringify({ id, kind, name, type: blob.type, index, total, data }) }); uploaded = true; }
+      catch (error) { lastError = error; if (attempt < 3) await new Promise((resolve) => window.setTimeout(resolve, attempt * 700)); }
+    }
+    if (!uploaded) throw lastError || new Error('Artifact upload failed.');
+    toast(`${kind === 'recording' ? 'Recording' : 'Transcript'} upload: ${Math.round(((index + 1) / total) * 100)}%`);
   }
 }
 
@@ -1811,6 +1831,9 @@ function handleRoomMessage(peer, raw) {
   else if (payload.kind === 'whiteboard:object-update' && payload.object?.id) {
     const index = state.boardStrokes.findIndex((stroke) => stroke.id === payload.object.id); if (index >= 0) state.boardStrokes[index] = payload.object;
     if (!$('#whiteboard-modal').hidden) redrawBoard();
+  }
+  else if (payload.kind === 'whiteboard:delete' && typeof payload.strokeId === 'string') {
+    state.boardStrokes = state.boardStrokes.filter((stroke) => stroke.id !== payload.strokeId); if (state.boardSelection?.stroke.id === payload.strokeId) state.boardSelection = null; if (!$('#whiteboard-modal').hidden) redrawBoard(); updateWhiteboardHistoryControls();
   }
   else if (payload.kind === 'whiteboard:snapshot' && Array.isArray(payload.strokes)) {
     const strokes = new Map(state.boardStrokes.map((stroke) => [stroke.id, stroke]));
@@ -2180,6 +2203,22 @@ function clearBoard(announce = true) {
   updateWhiteboardHistoryControls();
 }
 
+function deleteSelectedBoardObject() {
+  const selected = state.boardSelection?.stroke;
+  if (!selected) return;
+  state.boardStrokes = state.boardStrokes.filter((stroke) => stroke.id !== selected.id); state.boardSelection = null; state.boardRedo = [];
+  broadcast({ kind: 'whiteboard:delete', strokeId: selected.id }); redrawBoard(); updateWhiteboardHistoryControls();
+}
+
+function duplicateSelectedBoardObject() {
+  const selected = state.boardSelection?.stroke;
+  if (!selected) return;
+  const copy = structuredClone(selected); copy.id = crypto.randomUUID();
+  if (Array.isArray(copy.points)) copy.points = copy.points.map((point) => ({ x: Math.min(1, point.x + .025), y: Math.min(1, point.y + .025) }));
+  else { copy.x = Math.min(1 - copy.width, copy.x + .025); copy.y = Math.min(1 - copy.height, copy.y + .025); }
+  state.boardStrokes.push(copy); state.boardSelection = { stroke: copy, start: null, resizing: false, original: copy.points?.map((item) => ({ ...item })) || { x: copy.x, y: copy.y, width: copy.width, height: copy.height } }; broadcast({ kind: copy.type ? 'whiteboard:object' : 'whiteboard:stroke', ...(copy.type ? { object: copy } : copy) }); redrawBoard(); updateWhiteboardHistoryControls();
+}
+
 function closeBoard() {
   $('#whiteboard-modal').hidden = true;
   const trigger = state.whiteboardTrigger;
@@ -2458,6 +2497,8 @@ function attachEvents() {
       else if (waitingOverlay && !waitingOverlay.hidden) finishAdmission({ status: 'cancelled' });
       else if (!$('#modal-backdrop').hidden) closeModal();
     }
+    if (!$('#whiteboard-modal').hidden && (event.key === 'Delete' || event.key === 'Backspace')) { event.preventDefault(); deleteSelectedBoardObject(); }
+    if (!$('#whiteboard-modal').hidden && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'd') { event.preventDefault(); duplicateSelectedBoardObject(); }
     if (event.key === 'Tab' && activeDialog) {
       const focusable = $$('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])', activeDialog)
         .filter((element) => !element.closest('[hidden]'));

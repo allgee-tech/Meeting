@@ -910,6 +910,31 @@ textarea:focus-visible,
 .people-host-controls { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .person-action-button { white-space: nowrap; }
 
+@media (max-width: 760px) {
+  .meeting-active .meeting-layout { display: flex; flex-direction: column; height: auto; min-height: calc(100dvh - 58px); overflow: visible; }
+  .meeting-active .stage-column { min-height: 58dvh; }
+  .meeting-active .stage-area { min-height: 310px; }
+  .meeting-active .meeting-controls { flex-wrap: wrap; height: auto; min-height: 76px; row-gap: 6px; padding: 8px 4px; overflow: visible; }
+  .meeting-active .controls-left, .meeting-active .controls-center, .meeting-active .controls-right { flex-wrap: wrap; justify-content: center; }
+  .meeting-active .control-button { width: 44px; }
+  .meeting-active .control-button small { max-width: 58px; overflow: hidden; text-overflow: ellipsis; }
+  .meeting-active .meeting-aside { position: static; width: 100%; height: min(42dvh, 360px); flex: 0 0 auto; }
+  .whiteboard-tools { max-width: calc(100vw - 24px); overflow-x: auto; justify-content: flex-start; scrollbar-width: thin; }
+  .whiteboard-header { gap: 8px; padding: 0 12px; }
+  .whiteboard-title { min-width: 120px; }
+  .board-live { display: none; }
+}
+
+@media (max-width: 480px) {
+  .meeting-active .stage-column { min-height: 53dvh; }
+  .meeting-active .stage-area { min-height: 250px; }
+  .meeting-active .meeting-controls { justify-content: center; }
+  .meeting-active .controls-left, .meeting-active .controls-center, .meeting-active .controls-right { gap: 1px; }
+  .meeting-active .control-button { width: 40px; }
+  .meeting-active .leave-button { min-width: 46px; }
+  .reaction-menu { min-width: min(286px, calc(100vw - 24px)); }
+}
+
 /* Presentation mode mirrors the familiar meeting layout: the shared screen leads,
    while participant cameras stay visible as a compact filmstrip. */
 .stage-area.has-screen-share { background: #101522; }
