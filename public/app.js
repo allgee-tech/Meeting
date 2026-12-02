@@ -27,6 +27,9 @@ const premiumIconPaths = {
   applause: '<path d="m8 12 2.4-6.7a1.5 1.5 0 0 1 2.8 1L12 10l2.7-4.8a1.5 1.5 0 0 1 2.6 1.5l-2.1 4 2.2-2.4a1.5 1.5 0 0 1 2.2 2l-4.3 5.1a5 5 0 0 1-3.8 1.8H8M4 11v8m-1 0h5"/>',
   heart: '<path d="M20.8 8.7c0 5.5-8.8 10.3-8.8 10.3S3.2 14.2 3.2 8.7A4.7 4.7 0 0 1 12 6.4a4.7 4.7 0 0 1 8.8 2.3Z"/>',
   laugh: '<circle cx="12" cy="12" r="9"/><path d="M8 14.5c1 1.5 2.3 2.2 4 2.2s3-.7 4-2.2M8.5 9.5h.01M15.5 9.5h.01"/>',
+  line: '<path d="M5 19 19 5"/>',
+  rectangle: '<rect x="4" y="5" width="16" height="14" rx="1"/>',
+  circle: '<circle cx="12" cy="12" r="7.5"/>',
 };
 
 function premiumIcon(name) {
@@ -66,7 +69,7 @@ const state = {
   statsTimer: null, statsRunning: false, recoveryTimers: new Map(), recoveryAttempts: new Map(),
   chatOpen: true, activeTab: 'chat', unread: false, screenSharing: false, boardDrawing: false,
   modalTrigger: null, whiteboardTrigger: null,
-  boardColor: '#456b4a', boardWidth: 3, boardErase: false, boardGrid: true, boardStrokes: [], boardRedo: [], fileTransfers: new Map(),
+  boardColor: '#456b4a', boardWidth: 3, boardTool: 'pen', boardErase: false, boardGrid: true, boardStrokes: [], boardRedo: [], fileTransfers: new Map(),
   lobbyStream: null, lobbyAudioContext: null, lobbyMeterFrame: 0, lobbyReady: false, lobbyPreparing: false,
   waiting: false, waitingPoll: null, admissionResolver: null, waitingParticipants: [], waitingListLoading: false,
   handRaised: false, reactionTimer: null, socketRoomReady: false,
@@ -1828,11 +1831,12 @@ function ensureWhiteboardTools() {
   const divider = $('.board-tool-divider', tools);
   const extras = document.createElement('span');
   extras.className = 'board-extra-tools';
-  extras.innerHTML = `<button class="board-tool" id="board-undo" type="button" title="Undo" aria-label="Undo last stroke">${premiumIcon('arrow-left')}</button><button class="board-tool" id="board-redo" type="button" title="Redo" aria-label="Redo last stroke">${premiumIcon('arrow-right')}</button><label class="board-color-control" title="Ink color"><span class="visually-hidden">Ink color</span><input id="board-color" type="color" value="${state.boardColor}" aria-label="Choose ink color"></label><select class="board-width-control" id="board-width" title="Stroke width" aria-label="Stroke width"><option value="2">Fine</option><option value="3" selected>Medium</option><option value="6">Bold</option><option value="10">Marker</option></select><button class="board-tool" id="board-grid" type="button" title="Toggle grid" aria-label="Toggle canvas grid" aria-pressed="true">${premiumIcon('grid')}</button>`;
+  extras.innerHTML = `<span class="board-shape-tools"><button class="board-tool board-mode-tool" data-board-tool="line" type="button" title="Line" aria-label="Line tool">${premiumIcon('line')}</button><button class="board-tool board-mode-tool" data-board-tool="arrow" type="button" title="Arrow" aria-label="Arrow tool">${premiumIcon('arrow-right')}</button><button class="board-tool board-mode-tool" data-board-tool="rectangle" type="button" title="Rectangle" aria-label="Rectangle tool">${premiumIcon('rectangle')}</button><button class="board-tool board-mode-tool" data-board-tool="circle" type="button" title="Circle" aria-label="Circle tool">${premiumIcon('circle')}</button><button class="board-tool board-mode-tool" data-board-tool="highlighter" type="button" title="Highlighter" aria-label="Highlighter tool">${premiumIcon('pen')}</button></span><button class="board-tool" id="board-undo" type="button" title="Undo" aria-label="Undo last stroke">${premiumIcon('arrow-left')}</button><button class="board-tool" id="board-redo" type="button" title="Redo" aria-label="Redo last stroke">${premiumIcon('arrow-right')}</button><label class="board-color-control" title="Ink color"><span class="visually-hidden">Ink color</span><input id="board-color" type="color" value="${state.boardColor}" aria-label="Choose ink color"></label><select class="board-width-control" id="board-width" title="Stroke width" aria-label="Stroke width"><option value="2">Fine</option><option value="3" selected>Medium</option><option value="6">Bold</option><option value="10">Marker</option></select><button class="board-tool" id="board-grid" type="button" title="Toggle grid" aria-label="Toggle canvas grid" aria-pressed="true">${premiumIcon('grid')}</button>`;
   tools.insertBefore(extras, divider);
   $('#board-undo').addEventListener('click', undoBoard);
   $('#board-redo').addEventListener('click', redoBoard);
-  $('#board-color').addEventListener('input', (event) => { state.boardColor = event.target.value; $('.board-canvas-paper')?.style.setProperty('--board-ink', state.boardColor); state.boardErase = false; $('#board-erase').classList.remove('active'); $('#board-pen').classList.add('active'); });
+  $$('.board-mode-tool', extras).forEach((button) => button.addEventListener('click', () => selectBoardTool(button.dataset.boardTool)));
+  $('#board-color').addEventListener('input', (event) => { state.boardColor = event.target.value; $('.board-canvas-paper')?.style.setProperty('--board-ink', state.boardColor); selectBoardTool('pen'); });
   $('#board-width').addEventListener('change', (event) => { state.boardWidth = Number(event.target.value) || 3; });
   $('#board-grid').addEventListener('click', () => {
     state.boardGrid = !state.boardGrid;
@@ -1841,6 +1845,15 @@ function ensureWhiteboardTools() {
   });
   updateWhiteboardHistoryControls();
   $('.board-canvas-paper')?.style.setProperty('--board-ink', state.boardColor);
+}
+
+function selectBoardTool(tool) {
+  state.boardTool = tool;
+  state.boardErase = false;
+  $('#whiteboard-modal').classList.remove('erase-mode');
+  $('#board-pen').classList.toggle('active', tool === 'pen');
+  $('#board-erase').classList.remove('active');
+  $$('.board-mode-tool').forEach((button) => button.classList.toggle('active', button.dataset.boardTool === tool));
 }
 
 function updateWhiteboardHistoryControls() {
@@ -1887,9 +1900,29 @@ function startBoardStroke(event) {
   state.currentStroke = [canvasPoint(event)];
 }
 
+function shapePoints(tool, start, end) {
+  if (tool === 'line' || tool === 'highlighter') return [start, end];
+  if (tool === 'arrow') {
+    const angle = Math.atan2(end.y - start.y, end.x - start.x);
+    const size = .025;
+    return [start, end, { x: end.x - size * Math.cos(angle - Math.PI / 6), y: end.y - size * Math.sin(angle - Math.PI / 6) }, end, { x: end.x - size * Math.cos(angle + Math.PI / 6), y: end.y - size * Math.sin(angle + Math.PI / 6) }];
+  }
+  if (tool === 'rectangle') return [start, { x: end.x, y: start.y }, end, { x: start.x, y: end.y }, start];
+  if (tool === 'circle') {
+    const radius = Math.hypot(end.x - start.x, end.y - start.y);
+    return Array.from({ length: 33 }, (_, index) => { const angle = (index / 32) * Math.PI * 2; return { x: start.x + radius * Math.cos(angle), y: start.y + radius * Math.sin(angle) }; });
+  }
+  return [start, end];
+}
+
 function moveBoardStroke(event) {
   if (!state.boardDrawing) return;
   const point = canvasPoint(event); state.currentStroke.push(point);
+  if (state.boardTool !== 'pen' && !state.boardErase) {
+    redrawBoard();
+    paintBoardStroke({ points: shapePoints(state.boardTool, state.currentStroke[0], point), color: state.boardTool === 'highlighter' ? `${state.boardColor}99` : state.boardColor, width: state.boardTool === 'highlighter' ? Math.max(10, state.boardWidth * 3) : state.boardWidth });
+    return;
+  }
   const canvas = $('#whiteboard-canvas'); const rect = canvas.getBoundingClientRect();
   const context = canvas.getContext('2d'); context.beginPath();
   const previous = state.currentStroke[state.currentStroke.length - 2];
@@ -1901,7 +1934,9 @@ function endBoardStroke() {
   if (!state.boardDrawing) return;
   state.boardDrawing = false;
   if (state.currentStroke.length > 1) {
-    const stroke = { id: crypto.randomUUID(), points: state.currentStroke, color: state.boardErase ? '#ffffff' : state.boardColor, width: state.boardErase ? 20 : state.boardWidth };
+    const points = state.boardErase || state.boardTool === 'pen' ? state.currentStroke : shapePoints(state.boardTool, state.currentStroke[0], state.currentStroke.at(-1));
+    const highlighter = state.boardTool === 'highlighter';
+    const stroke = { id: crypto.randomUUID(), points, color: state.boardErase ? '#ffffff' : highlighter ? `${state.boardColor}99` : state.boardColor, width: state.boardErase ? 20 : highlighter ? Math.max(10, state.boardWidth * 3) : state.boardWidth };
     state.boardStrokes.push(stroke);
     state.boardRedo = [];
     broadcast({ kind: 'whiteboard:stroke', ...stroke });
@@ -2144,12 +2179,14 @@ function attachEvents() {
   $('#close-whiteboard').addEventListener('click', closeBoard);
   $('#board-clear').addEventListener('click', () => clearBoard(true));
   $('#board-pen').addEventListener('click', () => {
+    state.boardTool = 'pen';
     state.boardErase = false;
     $('#whiteboard-modal').classList.remove('erase-mode');
     $('#board-pen').classList.add('active'); $('#board-pen').setAttribute('aria-pressed', 'true');
     $('#board-erase').classList.remove('active'); $('#board-erase').setAttribute('aria-pressed', 'false');
   });
   $('#board-erase').addEventListener('click', () => {
+    state.boardTool = 'erase';
     state.boardErase = true;
     $('#whiteboard-modal').classList.add('erase-mode');
     $('#board-erase').classList.add('active'); $('#board-erase').setAttribute('aria-pressed', 'true');
