@@ -1562,11 +1562,15 @@ function ensureInteractionControls() {
     menu.hidden = !menu.hidden;
     $('#toggle-reactions').setAttribute('aria-expanded', String(!menu.hidden));
   });
-  $$('#reaction-menu [data-reaction]').forEach((button) => button.addEventListener('click', () => {
+  menu.addEventListener('click', (event) => {
+    const button = event.target instanceof Element ? event.target.closest('[data-reaction]') : null;
+    if (!button || !menu.contains(button)) return;
+    event.preventDefault();
+    event.stopPropagation();
     sendReaction(button.dataset.reaction);
-    $('#reaction-menu').hidden = true;
+    menu.hidden = true;
     $('#toggle-reactions').setAttribute('aria-expanded', 'false');
-  }));
+  });
 }
 
 async function refreshWaitingParticipants() {
