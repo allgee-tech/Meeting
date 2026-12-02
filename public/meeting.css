@@ -872,12 +872,16 @@ textarea:focus-visible,
 .reaction-hand-action:hover, .reaction-hand-action[aria-pressed="true"] { color: var(--brand); background: var(--brand-soft); }
 .reaction-menu-icon { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; color: var(--brand); background: var(--brand-soft); }
 .reaction-menu-icon svg, .reaction-options svg { display: block; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.reaction-menu-icon .reaction-emoji { display: none; }
 .reaction-hand-action span:last-child { display: grid; gap: 2px; }
 .reaction-hand-action strong { font-size: 11px; }
 .reaction-hand-action small { color: var(--muted); font-size: 9px; }
 .reaction-menu-divider { height: 1px; background: var(--glass-edge); }
 .reaction-options { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
-.reaction-options button { display: grid; place-items: center; width: auto; height: 36px; color: var(--text); }
+.reaction-options button { display: grid; place-items: center; width: auto; height: 48px; color: var(--text); }
+.reaction-options button svg { width: 16px; height: 16px; opacity: .65; }
+.reaction-emoji { display: block; font-size: 21px; line-height: 1; }
+.reaction-choice-label { display: block; margin-top: 3px; color: var(--muted); font-size: 8px; line-height: 1; }
 .reaction-options button:hover, .reaction-options button:focus-visible { color: var(--brand); background: var(--brand-soft); }
 .reaction-menu button:hover, .reaction-menu button:focus-visible { background: var(--brand-soft); }
 .reaction-burst { position: fixed; z-index: 60; left: 50%; bottom: 112px; padding: 9px 13px; color: var(--text); background: var(--glass); border: 1px solid var(--glass-edge); border-radius: 999px; box-shadow: var(--shadow-raised); font-size: 13px; animation: reaction-burst-in 2.2s ease both; pointer-events: none; }

@@ -1525,11 +1525,23 @@ function ensureInteractionControls() {
   reactions.innerHTML = `<button class="control-button control-standard" id="toggle-reactions" type="button" aria-expanded="false" aria-controls="reaction-menu"><span class="control-symbol" aria-hidden="true">${premiumIcon('sparkles')}</span><small>React</small></button><div class="reaction-menu" id="reaction-menu" hidden role="menu"><button type="button" data-reaction="thumbs-up" role="menuitem" aria-label="Thumbs up">👍</button><button type="button" data-reaction="applause" role="menuitem" aria-label="Applause">👏</button><button type="button" data-reaction="heart" role="menuitem" aria-label="Heart">❤️</button><button type="button" data-reaction="laugh" role="menuitem" aria-label="Laugh">😂</button></div>`;
   hand.className = 'reaction-hand-action';
   hand.setAttribute('role', 'menuitem');
-  hand.innerHTML = `<span class="reaction-menu-icon">${premiumIcon('hand')}</span><span><strong>Raise hand</strong><small>Ask to speak</small></span>`;
+  hand.innerHTML = `<span class="reaction-menu-icon"><span class="reaction-emoji">✋</span>${premiumIcon('hand')}</span><span><strong>Raise hand</strong><small>Ask to speak</small></span>`;
   center.insertBefore(reactions, center.firstChild);
-  $('.reaction-menu', reactions).prepend(hand);
+  const menu = $('.reaction-menu', reactions);
+  menu.prepend(hand);
+  const reactionRow = document.createElement('div');
+  reactionRow.className = 'reaction-options';
+  const reactionDivider = document.createElement('div');
+  reactionDivider.className = 'reaction-menu-divider';
+  reactionDivider.setAttribute('role', 'separator');
+  menu.append(reactionDivider, reactionRow);
   const reactionIcons = { 'thumbs-up': 'thumbs-up', applause: 'applause', heart: 'heart', laugh: 'laugh' };
-  $$('#reaction-menu [data-reaction]').forEach((button) => { button.innerHTML = premiumIcon(reactionIcons[button.dataset.reaction]); });
+  const reactionEmojis = { 'thumbs-up': '👍', applause: '👏', heart: '❤️', laugh: '😂' };
+  $$('#reaction-menu [data-reaction]').forEach((button) => {
+    button.innerHTML = `<span class="reaction-emoji">${reactionEmojis[button.dataset.reaction]}</span><span class="reaction-choice-label">${button.getAttribute('aria-label')}</span>`;
+    button.insertAdjacentHTML('afterbegin', premiumIcon(reactionIcons[button.dataset.reaction]));
+    reactionRow.append(button);
+  });
   hand.addEventListener('click', () => {
     state.handRaised = !state.handRaised;
     syncParticipantState({ handRaised: state.handRaised });
