@@ -286,7 +286,7 @@ function publicWaitingPeer(peer) {
 function publicPeer(peer) {
   return {
     id: peer.id, name: peer.name, initials: peer.initials,
-    handRaised: peer.handRaised === true, micOn: peer.micOn !== false, cameraOn: peer.cameraOn !== false,
+    handRaised: peer.handRaised === true, micOn: peer.micOn !== false, cameraOn: peer.cameraOn !== false, screenSharing: peer.screenSharing === true,
   };
 }
 
@@ -905,10 +905,11 @@ function attachSocketHandlers(io) {
       if (!room || !peer || data.roomId !== membership.roomId || data.peerId !== membership.peerId
         || (statePayload.handRaised !== undefined && !validBoolean(statePayload.handRaised))
         || (statePayload.micOn !== undefined && !validBoolean(statePayload.micOn))
-        || (statePayload.cameraOn !== undefined && !validBoolean(statePayload.cameraOn))) {
+        || (statePayload.cameraOn !== undefined && !validBoolean(statePayload.cameraOn))
+        || (statePayload.screenSharing !== undefined && !validBoolean(statePayload.screenSharing))) {
         return reply(ack, { ok: false, error: 'Invalid participant state.' });
       }
-      for (const key of ['handRaised', 'micOn', 'cameraOn']) if (statePayload[key] !== undefined) peer[key] = statePayload[key];
+      for (const key of ['handRaised', 'micOn', 'cameraOn', 'screenSharing']) if (statePayload[key] !== undefined) peer[key] = statePayload[key];
       socket.to(`room:${membership.roomId}`).emit('room:participant-state', { id: peer.id, ...publicPeer(peer) });
       reply(ack, { ok: true });
     });

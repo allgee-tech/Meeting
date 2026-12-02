@@ -23,6 +23,10 @@ const premiumIconPaths = {
   hand: '<path d="M8 11V6a1.5 1.5 0 0 1 3 0v4-6a1.5 1.5 0 0 1 3 0v6-5a1.5 1.5 0 0 1 3 0v7-3a1.5 1.5 0 0 1 3 0v4c0 4.4-2.5 7-7 7h-1.5c-2 0-3.3-.8-4.5-2.5L5.5 14a1.8 1.8 0 0 1 2.5-2.5Z"/>',
   person: '<circle cx="12" cy="8" r="3.5"/><rect x="5" y="13" width="14" height="7" rx="3.2"/>',
   sparkles: '<path d="m12 3 1.2 4.8L18 9l-4.8 1.2L12 15l-1.2-4.8L6 9l4.8-1.2L12 3ZM19 15l.6 2.4L22 18l-2.4.6L19 21l-.6-2.4L16 18l2.4-.6L19 15Z"/>',
+  'thumbs-up': '<path d="M7 10v10H4a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1h3Zm0 10h8.3a2 2 0 0 0 1.9-1.4l2.1-6A2 2 0 0 0 17.4 10H14l.6-3.2A2.4 2.4 0 0 0 12.2 4L7 10v10Z"/>',
+  applause: '<path d="m8 12 2.4-6.7a1.5 1.5 0 0 1 2.8 1L12 10l2.7-4.8a1.5 1.5 0 0 1 2.6 1.5l-2.1 4 2.2-2.4a1.5 1.5 0 0 1 2.2 2l-4.3 5.1a5 5 0 0 1-3.8 1.8H8M4 11v8m-1 0h5"/>',
+  heart: '<path d="M20.8 8.7c0 5.5-8.8 10.3-8.8 10.3S3.2 14.2 3.2 8.7A4.7 4.7 0 0 1 12 6.4a4.7 4.7 0 0 1 8.8 2.3Z"/>',
+  laugh: '<circle cx="12" cy="12" r="9"/><path d="M8 14.5c1 1.5 2.3 2.2 4 2.2s3-.7 4-2.2M8.5 9.5h.01M15.5 9.5h.01"/>',
 };
 
 function premiumIcon(name) {
@@ -65,7 +69,7 @@ const state = {
   boardColor: '#456b4a', boardErase: false, boardStrokes: [], fileTransfers: new Map(),
   lobbyStream: null, lobbyAudioContext: null, lobbyMeterFrame: 0, lobbyReady: false, lobbyPreparing: false,
   waiting: false, waitingPoll: null, admissionResolver: null, waitingParticipants: [], waitingListLoading: false,
-  handRaised: false, reactionTimer: null,
+  handRaised: false, reactionTimer: null, socketRoomReady: false,
 };
 
 function toast(message, kind = 'success') {
@@ -1197,13 +1201,15 @@ function attachDataChannel(entry, channel) {
 
 function joinSocketRoom() {
   if (!state.socket?.connected || !state.room || !state.peerId) return;
+  state.socketRoomReady = false;
   if (state.waiting) {
     state.socket.emit('room:waiting-join', { roomId: state.room.id, peerId: state.peerId });
     return;
   }
   state.socket.emit('room:join', { roomId: state.room.id, peerId: state.peerId }, (result) => {
     if (!result?.ok) { console.warn('Socket.IO signaling could not join this room', result?.error); return; }
-    syncParticipantState({ handRaised: state.handRaised, micOn: state.micOn, cameraOn: state.cameraOn });
+    state.socketRoomReady = true;
+    syncParticipantState({ handRaised: state.handRaised, micOn: state.micOn, cameraOn: state.cameraOn, screenSharing: state.screenSharing });
     receiveSignals(true);
   });
 }
@@ -1227,6 +1233,7 @@ function connectRoomSocket() {
       const tile = $(`[data-peer-id="${CSS.escape(participant.id)}"]`);
       const mic = $('.mic-status', tile);
       if (mic) mic.textContent = participant.micOn === false ? '×' : '♫';
+      tile?.classList.toggle('screen-share-tile', participant.screenSharing === true);
       updateMeetingUI();
     });
     state.socket.on('room:reaction', ({ reaction, id }) => {
@@ -1243,6 +1250,7 @@ function connectRoomSocket() {
       }
     });
     state.socket.on('connect_error', (error) => console.info('Socket.IO unavailable; using HTTP signaling.', error.message));
+    state.socket.on('disconnect', () => { state.socketRoomReady = false; });
   }
   state.socket.auth = { csrfToken: state.csrfToken };
   if (state.socket.connected) joinSocketRoom(); else state.socket.connect();
@@ -1304,7 +1312,7 @@ function renderRemoteTile(peer, stream) {
   let tile = $(`[data-peer-id="${CSS.escape(peer.id)}"]`);
   if (!tile) {
     tile = document.createElement('div');
-    tile.className = 'video-tile remote-tile';
+    tile.className = `video-tile remote-tile${peer.screenSharing ? ' screen-share-tile' : ''}`;
     tile.dataset.peerId = peer.id;
     const video = document.createElement('video');
     video.autoplay = true; video.playsInline = true; video.srcObject = stream;
@@ -1344,6 +1352,7 @@ function updateMeetingUI() {
   $('#people-tab-count').textContent = count;
   $('#people-heading-count').textContent = count;
   $('#stage-empty').hidden = count <= 1;
+  updatePresentationLayout();
   const connectionStates = [...state.connections.values()].map((entry) => entry.pc.connectionState);
   const quality = $('#connection-status')?.dataset.quality;
   const qualityLabel = quality && quality !== 'unknown' ? ` · ${quality[0].toUpperCase()}${quality.slice(1)} connection` : '';
@@ -1383,10 +1392,21 @@ function updateMeetingUI() {
   }
 }
 
+function updatePresentationLayout() {
+  const stage = $('#stage-area');
+  const grid = $('#stage-grid');
+  const localTile = $('#local-tile');
+  if (!stage || !grid || !localTile) return;
+  localTile.classList.toggle('screen-share-tile', state.screenSharing);
+  const hasScreenShare = state.screenSharing || $$('.screen-share-tile', grid).some((tile) => tile !== localTile);
+  stage.classList.toggle('has-screen-share', hasScreenShare);
+  grid.classList.toggle('presentation-mode', hasScreenShare);
+}
+
 function renderPeople() {
   const list = $('#people-list');
   if (!list) return;
-  const everyone = [{ id: state.peerId, name: state.user.name, initials: state.user.initials, handRaised: state.handRaised, micOn: state.micOn, self: true }, ...state.remotePeers.values()];
+  const everyone = [{ id: state.peerId, name: state.user.name, initials: state.user.initials, handRaised: state.handRaised, micOn: state.micOn, screenSharing: state.screenSharing, self: true }, ...state.remotePeers.values()];
   list.innerHTML = '<div class="people-section-label">IN THE ROOM · ' + everyone.length + '</div>';
   for (const person of everyone) {
     const row = document.createElement('div'); row.className = 'person-row';
@@ -1463,14 +1483,21 @@ function showReaction(reaction, sender = 'You') {
   const node = document.createElement('div');
   node.className = 'reaction-burst';
   node.setAttribute('role', 'status');
-  node.textContent = `${symbols[reaction] || '✨'} ${sender}`;
+  node.textContent = `${reaction.replace('-', ' ')} · ${sender}`;
   $('#toast-region').append(node);
   window.setTimeout(() => node.remove(), 2200);
 }
 
-function sendReaction(reaction) {
+async function sendReaction(reaction) {
   showReaction(reaction);
   if (!state.room || state.waiting) return;
+  if (typeof window.io !== 'function') return toast('Reaction shown to you, but live room sync is unavailable.', 'error');
+  connectRoomSocket();
+  const started = Date.now();
+  while (!state.socketRoomReady && Date.now() - started < 4000) {
+    await new Promise((resolve) => window.setTimeout(resolve, 60));
+  }
+  if (!state.socketRoomReady) return toast('Could not connect your reaction to the room.', 'error');
   const deliver = () => state.socket?.emit('room:reaction', { roomId: state.room.id, reaction }, (result) => {
     if (!result?.ok) toast(result?.error || 'Reaction could not be sent.', 'error');
   });
@@ -1484,19 +1511,27 @@ function sendReaction(reaction) {
 
 function ensureInteractionControls() {
   const center = $('.controls-center');
-  if (!center || $('#toggle-hand')) return;
+  if (!center || $('#toggle-reactions')) return;
   const hand = document.createElement('button');
   hand.className = 'control-button control-standard'; hand.id = 'toggle-hand'; hand.type = 'button'; hand.setAttribute('aria-pressed', 'false');
   hand.innerHTML = `<span class="control-symbol" aria-hidden="true">${premiumIcon('hand')}</span><small>Raise hand</small>`;
   const reactions = document.createElement('div');
   reactions.className = 'reaction-control';
   reactions.innerHTML = `<button class="control-button control-standard" id="toggle-reactions" type="button" aria-expanded="false" aria-controls="reaction-menu"><span class="control-symbol" aria-hidden="true">${premiumIcon('sparkles')}</span><small>React</small></button><div class="reaction-menu" id="reaction-menu" hidden role="menu"><button type="button" data-reaction="thumbs-up" role="menuitem" aria-label="Thumbs up">👍</button><button type="button" data-reaction="applause" role="menuitem" aria-label="Applause">👏</button><button type="button" data-reaction="heart" role="menuitem" aria-label="Heart">❤️</button><button type="button" data-reaction="laugh" role="menuitem" aria-label="Laugh">😂</button></div>`;
-  center.insertBefore(hand, center.firstChild);
-  center.insertBefore(reactions, hand.nextSibling);
+  hand.className = 'reaction-hand-action';
+  hand.setAttribute('role', 'menuitem');
+  hand.innerHTML = `<span class="reaction-menu-icon">${premiumIcon('hand')}</span><span><strong>Raise hand</strong><small>Ask to speak</small></span>`;
+  center.insertBefore(reactions, center.firstChild);
+  $('.reaction-menu', reactions).prepend(hand);
+  const reactionIcons = { 'thumbs-up': 'thumbs-up', applause: 'applause', heart: 'heart', laugh: 'laugh' };
+  $$('#reaction-menu [data-reaction]').forEach((button) => { button.innerHTML = premiumIcon(reactionIcons[button.dataset.reaction]); });
   hand.addEventListener('click', () => {
     state.handRaised = !state.handRaised;
     syncParticipantState({ handRaised: state.handRaised });
     updateMeetingUI();
+    hand.setAttribute('aria-pressed', String(state.handRaised));
+    $('strong', hand).textContent = state.handRaised ? 'Lower hand' : 'Raise hand';
+    $('small', hand).textContent = state.handRaised ? 'Let others know' : 'Ask to speak';
   });
   $('#toggle-reactions').addEventListener('click', () => {
     const menu = $('#reaction-menu');
@@ -1560,7 +1595,7 @@ function teardownMeeting() {
   $('#meeting-page').hidden = true;
   $('#whiteboard-modal').hidden = true;
   state.whiteboardTrigger = null;
-  state.peerId = ''; state.startedAt = 0; state.screenSharing = false;
+  state.peerId = ''; state.startedAt = 0; state.screenSharing = false; state.socketRoomReady = false;
   state.waiting = false; state.waitingParticipants = [];
   state.handRaised = false;
   state.boardStrokes = [];
@@ -1743,6 +1778,7 @@ async function toggleScreenShare() {
     const track = state.screenStream.getVideoTracks()[0];
     track.onended = stopScreenShare;
     state.screenSharing = true;
+    syncParticipantState({ screenSharing: true });
     $('#local-video').srcObject = state.screenStream;
     $('#local-video').style.display = 'block'; $('#local-placeholder').style.display = 'none';
     for (const entry of state.connections.values()) {
@@ -1756,6 +1792,7 @@ async function toggleScreenShare() {
 async function stopScreenShare() {
   if (!state.screenSharing) return;
   state.screenSharing = false;
+  syncParticipantState({ screenSharing: false });
   state.screenStream?.getTracks().forEach((track) => track.stop()); state.screenStream = null;
   const cameraTrack = state.localStream?.getVideoTracks()[0] || null;
   for (const entry of state.connections.values()) {
