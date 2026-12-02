@@ -70,10 +70,10 @@ const state = {
   statsTimer: null, statsRunning: false, recoveryTimers: new Map(), recoveryAttempts: new Map(),
   chatOpen: true, activeTab: 'chat', unread: false, screenSharing: false, boardDrawing: false,
   modalTrigger: null, whiteboardTrigger: null,
-  boardColor: '#456b4a', boardWidth: 3, boardTool: 'pen', boardErase: false, boardGrid: true, boardStrokes: [], boardRedo: [], fileTransfers: new Map(),
+  boardColor: '#456b4a', boardWidth: 3, boardTool: 'pen', boardErase: false, boardGrid: true, boardStrokes: [], boardRedo: [], boardSelection: null, fileTransfers: new Map(),
   lobbyStream: null, lobbyAudioContext: null, lobbyMeterFrame: 0, lobbyReady: false, lobbyPreparing: false,
   waiting: false, waitingPoll: null, admissionResolver: null, waitingParticipants: [], waitingListLoading: false,
-  handRaised: false, reactionTimer: null, socketRoomReady: false,
+  handRaised: false, reactionTimer: null, socketRoomReady: false, recording: false, recorder: null, recordingChunks: [], transcript: '', speechRecognition: null,
 };
 
 function toast(message, kind = 'success') {
@@ -1420,7 +1420,13 @@ function renderPeople() {
     const media = person.self ? (state.micOn ? 'Mic on' : 'Mic off') : (person.micOn === false ? 'Mic off' : 'Mic on');
     copy.innerHTML = `<strong>${escapeHtml(person.name)}${person.self ? ' (You)' : ''}</strong><small>${person.self ? 'Meeting host' : media + hand}</small>`;
     const presence = document.createElement('i'); presence.className = 'person-presence';
-    row.append(avatar, copy, presence); list.append(row);
+    row.append(avatar, copy, presence);
+    if (!person.self && state.user?.id === state.room.ownerId) {
+      const mute = document.createElement('button'); mute.className = 'person-action-button'; mute.type = 'button'; mute.textContent = 'Mute'; mute.addEventListener('click', () => muteParticipant(person.id));
+      const remove = document.createElement('button'); remove.className = 'person-action-button person-action-danger'; remove.type = 'button'; remove.textContent = 'Remove'; remove.addEventListener('click', () => moderateRoom('remove', person.id));
+      row.append(mute, remove);
+    }
+    list.append(row);
   }
   if (state.user?.id === state.room.ownerId) {
     const controls = document.createElement('div');
@@ -1436,6 +1442,10 @@ function renderPeople() {
     lockButton.textContent = state.room.locked ? 'Unlock meeting' : 'Lock meeting';
     lockButton.addEventListener('click', () => updateRoomSettings({ locked: !state.room.locked }));
     controls.append(waitingButton, lockButton);
+    const muteAllButton = document.createElement('button');
+    muteAllButton.className = 'people-setting-button'; muteAllButton.type = 'button'; muteAllButton.textContent = 'Mute all';
+    muteAllButton.addEventListener('click', muteAllParticipants);
+    controls.append(muteAllButton);
     list.append(controls);
     const raisedHands = everyone.filter((person) => !person.self && person.handRaised);
     if (raisedHands.length) {
@@ -1573,6 +1583,57 @@ function ensureInteractionControls() {
   });
 }
 
+function ensureMeetingTools() {
+  const left = $('.controls-left');
+  if (!left || $('#toggle-recording')) return;
+  const recording = document.createElement('button');
+  recording.className = 'control-button control-standard'; recording.id = 'toggle-recording'; recording.type = 'button'; recording.innerHTML = `<span class="control-symbol">${premiumIcon('circle')}</span><small>Record</small>`;
+  const transcript = document.createElement('button');
+  transcript.className = 'control-button control-standard'; transcript.id = 'toggle-transcript'; transcript.type = 'button'; transcript.innerHTML = `<span class="control-symbol">${premiumIcon('grid')}</span><small>Transcript</small>`;
+  left.append(recording, transcript);
+  recording.addEventListener('click', toggleRecording);
+  transcript.addEventListener('click', toggleTranscript);
+}
+
+function toggleRecording() {
+  if (state.recording) {
+    state.recorder?.stop();
+    return;
+  }
+  if (!state.localStream || typeof MediaRecorder === 'undefined') return toast('Recording is not available in this browser.', 'error');
+  const mimeType = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'].find((type) => MediaRecorder.isTypeSupported(type));
+  try { state.recorder = new MediaRecorder(state.localStream, mimeType ? { mimeType } : undefined); } catch (error) { return toast(`Recording could not start: ${error.message}`, 'error'); }
+  state.recordingChunks = [];
+  state.recorder.ondataavailable = (event) => { if (event.data.size) state.recordingChunks.push(event.data); };
+  state.recorder.onstop = () => {
+    const blob = new Blob(state.recordingChunks, { type: state.recorder.mimeType || 'video/webm' });
+    const link = document.createElement('a'); link.href = URL.createObjectURL(blob); link.download = `meeting-${new Date().toISOString().replace(/[:.]/g, '-')}.webm`; link.click();
+    window.setTimeout(() => URL.revokeObjectURL(link.href), 1000); state.recordingChunks = []; state.recorder = null; state.recording = false; updateRecordingUI(); toast('Recording downloaded.');
+  };
+  state.recorder.start(1000); state.recording = true; updateRecordingUI(); toast('Recording started.');
+}
+
+function updateRecordingUI() {
+  const button = $('#toggle-recording');
+  if (!button) return;
+  button.classList.toggle('active', state.recording); button.setAttribute('aria-pressed', String(state.recording)); $('small', button).textContent = state.recording ? 'Stop recording' : 'Record';
+}
+
+function toggleTranscript() {
+  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (state.speechRecognition) { state.speechRecognition.stop(); state.speechRecognition = null; $('#toggle-transcript').classList.remove('active'); downloadTranscript(); return; }
+  if (!SpeechRecognition) return toast('Live transcripts are not supported in this browser.', 'error');
+  const recognition = new SpeechRecognition(); recognition.continuous = true; recognition.interimResults = true; recognition.lang = navigator.language || 'en-US';
+  recognition.onresult = (event) => { for (let index = event.resultIndex; index < event.results.length; index++) if (event.results[index].isFinal) state.transcript += `${event.results[index][0].transcript.trim()}\n`; };
+  recognition.onerror = () => toast('Transcript listening stopped.', 'error'); recognition.onend = () => { if (state.speechRecognition === recognition) { state.speechRecognition = null; $('#toggle-transcript')?.classList.remove('active'); } };
+  recognition.start(); state.speechRecognition = recognition; $('#toggle-transcript').classList.add('active'); toast('Live transcript started. Click again to download it.');
+}
+
+function downloadTranscript() {
+  if (!state.transcript.trim()) return toast('No transcript has been captured yet.', 'error');
+  const blob = new Blob([state.transcript], { type: 'text/plain;charset=utf-8' }); const link = document.createElement('a'); link.href = URL.createObjectURL(blob); link.download = `meeting-transcript-${new Date().toISOString().slice(0, 10)}.txt`; link.click(); window.setTimeout(() => URL.revokeObjectURL(link.href), 1000); state.transcript = '';
+}
+
 async function refreshWaitingParticipants() {
   if (!state.room || state.user?.id !== state.room.ownerId || state.waitingListLoading) return;
   state.waitingListLoading = true;
@@ -1604,7 +1665,21 @@ async function moderateRoom(action, peerId = '') {
   } catch (error) { toast(error.message, 'error'); }
 }
 
+function muteParticipant(peerId) {
+  broadcast({ kind: 'host-mute', targetId: peerId });
+  toast('Mute request sent.');
+}
+
+function muteAllParticipants() {
+  broadcast({ kind: 'host-mute-all' });
+  state.micOn = false;
+  const track = state.localStream?.getAudioTracks()[0]; if (track) track.enabled = false;
+  syncParticipantState({ micOn: false }); updateMeetingUI(); toast('Mute all request sent.');
+}
+
 function teardownMeeting() {
+  if (state.recording) state.recorder?.stop();
+  state.speechRecognition?.stop(); state.speechRecognition = null;
   clearInterval(state.pollTimer); clearInterval(state.presenceTimer); clearInterval(state.clockTimer); clearInterval(state.statsTimer);
   state.pollTimer = state.presenceTimer = state.clockTimer = state.statsTimer = null;
   for (const timer of state.recoveryTimers.values()) clearTimeout(timer);
@@ -1625,7 +1700,7 @@ function teardownMeeting() {
   state.whiteboardTrigger = null;
   state.peerId = ''; state.startedAt = 0; state.screenSharing = false; state.socketRoomReady = false;
   state.waiting = false; state.waitingParticipants = [];
-  state.handRaised = false;
+  state.handRaised = false; state.transcript = ''; state.recording = false; state.recorder = null;
   state.boardStrokes = [];
   state.room = null;
 }
@@ -1680,7 +1755,11 @@ function broadcast(payload) {
 function handleRoomMessage(peer, raw) {
   let payload;
   try { payload = JSON.parse(raw); } catch { return; }
-  if (payload.kind === 'participant-state' && payload.state && typeof payload.state === 'object') {
+  if (payload.kind === 'host-mute' && payload.targetId === state.peerId || payload.kind === 'host-mute-all') {
+    state.micOn = false;
+    const track = state.localStream?.getAudioTracks()[0]; if (track) track.enabled = false;
+    syncParticipantState({ micOn: false }); updateMeetingUI(); toast('The host muted your microphone.');
+  } else if (payload.kind === 'participant-state' && payload.state && typeof payload.state === 'object') {
     const participant = state.remotePeers.get(peer.id);
     if (!participant) return;
     Object.assign(participant, payload.state);
@@ -1692,9 +1771,14 @@ function handleRoomMessage(peer, raw) {
     displayChatMessage({ ...payload, sender: peer.name, initials: peer.initials }, false);
     if (!state.chatOpen || state.activeTab !== 'chat') { state.unread = true; $('#chat-dot').hidden = false; $('#chat-tab-dot').hidden = false; }
   } else if (payload.kind === 'whiteboard:stroke') drawRemoteStroke(payload);
+  else if (payload.kind === 'whiteboard:object' && payload.object) drawRemoteStroke(payload.object);
+  else if (payload.kind === 'whiteboard:object-update' && payload.object?.id) {
+    const index = state.boardStrokes.findIndex((stroke) => stroke.id === payload.object.id); if (index >= 0) state.boardStrokes[index] = payload.object;
+    if (!$('#whiteboard-modal').hidden) redrawBoard();
+  }
   else if (payload.kind === 'whiteboard:snapshot' && Array.isArray(payload.strokes)) {
     const strokes = new Map(state.boardStrokes.map((stroke) => [stroke.id, stroke]));
-    for (const stroke of payload.strokes) if (stroke?.id && Array.isArray(stroke.points)) strokes.set(stroke.id, stroke);
+    for (const stroke of payload.strokes) if (stroke?.id && (Array.isArray(stroke.points) || stroke.type === 'text' || stroke.type === 'sticky')) strokes.set(stroke.id, stroke);
     state.boardStrokes = [...strokes.values()];
     updateWhiteboardHistoryControls();
     if (!$('#whiteboard-modal').hidden) redrawBoard();
@@ -1866,6 +1950,9 @@ function ensureWhiteboardTools() {
   extras.className = 'board-extra-tools';
   extras.innerHTML = `<span class="board-shape-tools"><button class="board-tool board-mode-tool" data-board-tool="line" type="button" title="Line" aria-label="Line tool">${premiumIcon('line')}</button><button class="board-tool board-mode-tool" data-board-tool="arrow" type="button" title="Arrow" aria-label="Arrow tool">${premiumIcon('arrow-right')}</button><button class="board-tool board-mode-tool" data-board-tool="rectangle" type="button" title="Rectangle" aria-label="Rectangle tool">${premiumIcon('rectangle')}</button><button class="board-tool board-mode-tool" data-board-tool="circle" type="button" title="Circle" aria-label="Circle tool">${premiumIcon('circle')}</button><button class="board-tool board-mode-tool" data-board-tool="highlighter" type="button" title="Highlighter" aria-label="Highlighter tool">${premiumIcon('pen')}</button></span><button class="board-tool" id="board-undo" type="button" title="Undo" aria-label="Undo last stroke">${premiumIcon('arrow-left')}</button><button class="board-tool" id="board-redo" type="button" title="Redo" aria-label="Redo last stroke">${premiumIcon('arrow-right')}</button><label class="board-color-control" title="Ink color"><span class="visually-hidden">Ink color</span><input id="board-color" type="color" value="${state.boardColor}" aria-label="Choose ink color"></label><select class="board-width-control" id="board-width" title="Stroke width" aria-label="Stroke width"><option value="2">Fine</option><option value="3" selected>Medium</option><option value="6">Bold</option><option value="10">Marker</option></select><button class="board-tool" id="board-grid" type="button" title="Toggle grid" aria-label="Toggle canvas grid" aria-pressed="true">${premiumIcon('grid')}</button>`;
   tools.insertBefore(extras, divider);
+  const objectTools = document.createElement('span'); objectTools.className = 'board-object-tools';
+  objectTools.innerHTML = `<button class="board-tool board-mode-tool" data-board-tool="select" type="button" title="Select / resize" aria-label="Select and move objects; shift-drag to resize">${premiumIcon('person')}</button><button class="board-tool board-mode-tool" data-board-tool="text" type="button" title="Text" aria-label="Add text">T</button><button class="board-tool board-mode-tool" data-board-tool="sticky" type="button" title="Sticky note" aria-label="Add sticky note">${premiumIcon('grid')}</button>`;
+  tools.insertBefore(objectTools, extras);
   $('#board-undo').addEventListener('click', undoBoard);
   $('#board-redo').addEventListener('click', redoBoard);
   $$('.board-mode-tool', extras).forEach((button) => button.addEventListener('click', () => selectBoardTool(button.dataset.boardTool)));
@@ -1928,9 +2015,28 @@ function canvasPoint(event) {
 
 function startBoardStroke(event) {
   if (event.button !== 0) return;
+  const point = canvasPoint(event);
+  if (state.boardTool === 'text' || state.boardTool === 'sticky') {
+    const text = window.prompt(state.boardTool === 'sticky' ? 'Sticky note text' : 'Text to add');
+    if (!text?.trim()) return;
+    const object = { id: crypto.randomUUID(), type: state.boardTool, x: point.x, y: point.y, width: state.boardTool === 'sticky' ? .24 : .3, height: state.boardTool === 'sticky' ? .14 : .08, text: text.trim().slice(0, 240), color: state.boardColor };
+    state.boardStrokes.push(object); state.boardRedo = []; broadcast({ kind: 'whiteboard:object', object }); redrawBoard(); updateWhiteboardHistoryControls(); return;
+  }
+  if (state.boardTool === 'select') {
+    const selected = [...state.boardStrokes].reverse().find((stroke) => objectContainsPoint(stroke, point));
+    if (!selected) return;
+    state.boardSelection = { stroke: selected, start: point, resizing: event.shiftKey, original: selected.points?.map((item) => ({ ...item })) || { x: selected.x, y: selected.y, width: selected.width, height: selected.height } }; state.boardDrawing = true; return;
+  }
   event.currentTarget.setPointerCapture(event.pointerId);
   state.boardDrawing = true;
-  state.currentStroke = [canvasPoint(event)];
+  state.currentStroke = [point];
+}
+
+function objectContainsPoint(stroke, point) {
+  if (stroke.type === 'text' || stroke.type === 'sticky') return point.x >= stroke.x && point.x <= stroke.x + stroke.width && point.y >= stroke.y && point.y <= stroke.y + stroke.height;
+  if (!Array.isArray(stroke.points)) return false;
+  const xs = stroke.points.map((item) => item.x); const ys = stroke.points.map((item) => item.y);
+  return point.x >= Math.min(...xs) - .025 && point.x <= Math.max(...xs) + .025 && point.y >= Math.min(...ys) - .025 && point.y <= Math.max(...ys) + .025;
 }
 
 function shapePoints(tool, start, end) {
@@ -1950,7 +2056,20 @@ function shapePoints(tool, start, end) {
 
 function moveBoardStroke(event) {
   if (!state.boardDrawing) return;
-  const point = canvasPoint(event); state.currentStroke.push(point);
+  const point = canvasPoint(event);
+  if (state.boardSelection) {
+    const selection = state.boardSelection; const dx = point.x - selection.start.x; const dy = point.y - selection.start.y;
+    if (Array.isArray(selection.original)) {
+      if (selection.resizing) {
+        const minX = Math.min(...selection.original.map((item) => item.x)); const maxX = Math.max(...selection.original.map((item) => item.x)); const minY = Math.min(...selection.original.map((item) => item.y)); const maxY = Math.max(...selection.original.map((item) => item.y));
+        const scaleX = Math.max(.05, (maxX - minX + dx) / Math.max(.05, maxX - minX)); const scaleY = Math.max(.05, (maxY - minY + dy) / Math.max(.05, maxY - minY));
+        selection.stroke.points = selection.original.map((item) => ({ x: minX + (item.x - minX) * scaleX, y: minY + (item.y - minY) * scaleY }));
+      } else selection.stroke.points = selection.original.map((item) => ({ x: item.x + dx, y: item.y + dy }));
+    } else if (selection.resizing) { selection.stroke.width = Math.max(.08, selection.original.width + dx); selection.stroke.height = Math.max(.05, selection.original.height + dy); }
+    else { selection.stroke.x = selection.original.x + dx; selection.stroke.y = selection.original.y + dy; }
+    redrawBoard(); return;
+  }
+  state.currentStroke.push(point);
   if (state.boardTool !== 'pen' && !state.boardErase) {
     redrawBoard();
     paintBoardStroke({ points: shapePoints(state.boardTool, state.currentStroke[0], point), color: state.boardTool === 'highlighter' ? `${state.boardColor}99` : state.boardColor, width: state.boardTool === 'highlighter' ? Math.max(10, state.boardWidth * 3) : state.boardWidth });
@@ -1966,6 +2085,7 @@ function moveBoardStroke(event) {
 function endBoardStroke() {
   if (!state.boardDrawing) return;
   state.boardDrawing = false;
+  if (state.boardSelection) { broadcast({ kind: 'whiteboard:object-update', object: state.boardSelection.stroke }); state.boardSelection = null; redrawBoard(); return; }
   if (state.currentStroke.length > 1) {
     const points = state.boardErase || state.boardTool === 'pen' ? state.currentStroke : shapePoints(state.boardTool, state.currentStroke[0], state.currentStroke.at(-1));
     const highlighter = state.boardTool === 'highlighter';
@@ -1979,7 +2099,7 @@ function endBoardStroke() {
 }
 
 function drawRemoteStroke(payload) {
-  if (!Array.isArray(payload.points) || payload.points.length < 2) return;
+  if ((payload.type !== 'text' && payload.type !== 'sticky') && (!Array.isArray(payload.points) || payload.points.length < 2)) return;
   if (payload.id && !state.boardStrokes.some((stroke) => stroke.id === payload.id)) state.boardStrokes.push(payload);
   updateWhiteboardHistoryControls();
   if (!$('#whiteboard-modal').hidden) paintBoardStroke(payload);
@@ -1987,6 +2107,15 @@ function drawRemoteStroke(payload) {
 
 function paintBoardStroke(payload) {
   const canvas = $('#whiteboard-canvas'); const rect = canvas.getBoundingClientRect(); const context = canvas.getContext('2d');
+  if (payload.type === 'text' || payload.type === 'sticky') {
+    const x = payload.x * rect.width; const y = payload.y * rect.height; const width = payload.width * rect.width; const height = payload.height * rect.height;
+    context.fillStyle = payload.type === 'sticky' ? '#fff0a8' : '#ffffff'; context.strokeStyle = payload.color || '#456b4a'; context.lineWidth = 1;
+    if (payload.type === 'sticky') { context.fillRect(x, y, width, height); context.strokeRect(x, y, width, height); }
+    context.fillStyle = payload.color || '#25352b'; context.font = `${Math.max(12, Math.round(rect.width * .014))}px sans-serif`;
+    const words = String(payload.text || '').split(/\s+/); let line = ''; let lineY = y + Math.max(18, rect.width * .02); const lineHeight = Math.max(18, rect.width * .02);
+    for (const word of words) { const test = line ? `${line} ${word}` : word; if (context.measureText(test).width > width - 18 && line) { context.fillText(line, x + 9, lineY); line = word; lineY += lineHeight; } else line = test; }
+    if (line) context.fillText(line, x + 9, lineY); return;
+  }
   context.beginPath(); context.lineCap = 'round'; context.lineJoin = 'round'; context.lineWidth = payload.width || 3; context.strokeStyle = payload.color || '#456b4a';
   context.moveTo(payload.points[0].x * rect.width, payload.points[0].y * rect.height);
   for (const point of payload.points.slice(1)) context.lineTo(point.x * rect.width, point.y * rect.height);
@@ -2043,6 +2172,7 @@ async function signOut(showToast = true) {
 
 function attachEvents() {
   ensureInteractionControls();
+  ensureMeetingTools();
   upgradePremiumIcons();
   navigator.mediaDevices?.addEventListener?.('devicechange', refreshLobbyDevices);
   $$('[data-theme-toggle]').forEach((toggle) => {
