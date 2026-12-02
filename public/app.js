@@ -1,6 +1,53 @@
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
 let updateWelcomeParallax = () => {};
+
+const premiumIconPaths = {
+  'arrow-up-right': '<path d="M5 19 19 5M8 5h11v11"/>',
+  'arrow-right': '<path d="M4 12h15m-6-6 6 6-6 6"/>',
+  'arrow-left': '<path d="M20 12H5m6-6-6 6 6 6"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  x: '<path d="m6 6 12 12M18 6 6 18"/>',
+  lock: '<rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>',
+  help: '<circle cx="12" cy="12" r="9"/><path d="M9.7 9a2.4 2.4 0 1 1 3.7 2c-.9.6-1.4 1.1-1.4 2.2M12 16.5h.01"/>',
+  more: '<circle cx="5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1" fill="currentColor" stroke="none"/>',
+  play: '<path d="m8 5 11 7-11 7V5Z"/>',
+  send: '<path d="m4 4 16 8-16 8 3-8-3-8Zm3 8h13"/>',
+  paperclip: '<path d="m8 12 6.8-6.8a3 3 0 0 1 4.2 4.2L10.5 18a4 4 0 0 1-5.7-5.7L14 3"/>',
+  pen: '<path d="m4 20 4.2-1 9.9-9.9a2.1 2.1 0 0 0-3-3L5.2 16 4 20ZM13.5 7.5l3 3"/>',
+  eraser: '<path d="m7 16-3-3 8.5-8.5a2.1 2.1 0 0 1 3 0l3 3L10 16H7Zm3 0 4 4h6"/>',
+  trash: '<path d="M4 7h16M10 11v5m4-5v5M9 7V4h6v3m-9 0 1 13h10l1-13"/>',
+  grid: '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 10h16M10 4v16"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+  moon: '<path d="M20 15.5A8.5 8.5 0 0 1 8.5 4 8.5 8.5 0 1 0 20 15.5Z"/>',
+  hand: '<path d="M8 11V6a1.5 1.5 0 0 1 3 0v4-6a1.5 1.5 0 0 1 3 0v6-5a1.5 1.5 0 0 1 3 0v7-3a1.5 1.5 0 0 1 3 0v4c0 4.4-2.5 7-7 7h-1.5c-2 0-3.3-.8-4.5-2.5L5.5 14a1.8 1.8 0 0 1 2.5-2.5Z"/>',
+  sparkles: '<path d="m12 3 1.2 4.8L18 9l-4.8 1.2L12 15l-1.2-4.8L6 9l4.8-1.2L12 3ZM19 15l.6 2.4L22 18l-2.4.6L19 21l-.6-2.4L16 18l2.4-.6L19 15Z"/>',
+};
+
+function premiumIcon(name) {
+  const path = premiumIconPaths[name];
+  return path ? `<svg class="premium-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${path}</svg>` : '';
+}
+
+function upgradePremiumIcons() {
+  const groups = {
+    '.button-arrow': 'arrow-up-right', '.button-play': 'play', '.quick-action>b': 'arrow-up-right',
+    '.link-button span': 'arrow-right', '.tip-link b': 'arrow-up-right', '.event-join span': 'arrow-up-right',
+    '.date-button span': 'arrow-up-right', '.button-white-outline span': 'arrow-up-right',
+    '.welcome-primary-action > span, .welcome-secondary-action > span': 'arrow-up-right', '.welcome-assurance > span': 'sparkles',
+    '.topbar-invite > span': 'plus', '.add-person': 'plus', '.attach-button': 'paperclip', '.send-button': 'send',
+    '.back-home': 'arrow-left', '.aside-close': 'x', '.modal-close': 'x', '.board-close': 'x',
+    '.chat-more': 'more', '.workspace-more': 'more', '.profile-dots': 'more', '.help-button': 'help',
+    '.security-icon': 'lock', '.mini-lock': 'lock', '.people-lock': 'lock', '.chat-encryption span': 'lock', '.secure-pill > span': 'lock',
+    '.board-icon': 'grid', '#board-pen': 'pen', '#board-erase': 'eraser', '#board-clear': 'trash',
+    '.quick-icon-green': 'plus', '.quick-icon-lilac': 'pen', '.quick-spark': 'sparkles', '.chat-welcome-icon': 'sparkles', '.modal-icon': 'sparkles',
+  };
+  for (const [selector, name] of Object.entries(groups)) {
+    $$(selector).forEach((element) => {
+      if (!element.querySelector('.premium-icon')) element.innerHTML = premiumIcon(name);
+    });
+  }
+}
 const state = {
   user: null, csrfToken: '', authMode: 'register', currentPage: 'home', room: null, socket: null,
   resetToken: '',
@@ -1429,7 +1476,7 @@ function ensureInteractionControls() {
   if (!center || $('#toggle-hand')) return;
   const hand = document.createElement('button');
   hand.className = 'control-button control-standard'; hand.id = 'toggle-hand'; hand.type = 'button'; hand.setAttribute('aria-pressed', 'false');
-  hand.innerHTML = '<span class="control-symbol" aria-hidden="true">✋</span><small>Raise hand</small>';
+  hand.innerHTML = `<span class="control-symbol" aria-hidden="true">${premiumIcon('hand')}</span><small>Raise hand</small>`;
   const reactions = document.createElement('div');
   reactions.className = 'reaction-control';
   reactions.innerHTML = '<button class="control-button control-standard" id="toggle-reactions" type="button" aria-expanded="false" aria-controls="reaction-menu"><span class="control-symbol" aria-hidden="true">☺</span><small>React</small></button><div class="reaction-menu" id="reaction-menu" hidden role="menu"><button type="button" data-reaction="thumbs-up" role="menuitem" aria-label="Thumbs up">👍</button><button type="button" data-reaction="applause" role="menuitem" aria-label="Applause">👏</button><button type="button" data-reaction="heart" role="menuitem" aria-label="Heart">❤️</button><button type="button" data-reaction="laugh" role="menuitem" aria-label="Laugh">😂</button></div>';
@@ -1823,6 +1870,7 @@ async function signOut(showToast = true) {
 
 function attachEvents() {
   ensureInteractionControls();
+  upgradePremiumIcons();
   navigator.mediaDevices?.addEventListener?.('devicechange', refreshLobbyDevices);
   $$('[data-theme-toggle]').forEach((toggle) => {
     toggle.addEventListener('click', () => window.MeetingTheme?.toggle());

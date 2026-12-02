@@ -81,6 +81,13 @@ body {
   font-family: var(--font-ui);
 }
 
+.premium-icon { display: inline-block; width: 1em; height: 1em; flex: 0 0 auto; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; vertical-align: -.14em; }
+.button-arrow .premium-icon, .button-play .premium-icon, .quick-action>b .premium-icon, .date-button .premium-icon, .link-button .premium-icon, .tip-link .premium-icon, .event-join .premium-icon { width: 1.05em; height: 1.05em; }
+.control-symbol .premium-icon { width: 17px; height: 17px; }
+.modal-icon .premium-icon, .quick-icon .premium-icon, .board-icon .premium-icon { width: 1.2em; height: 1.2em; }
+.topbar-invite > span .premium-icon { width: 14px; height: 14px; }
+.aside-close .premium-icon, .modal-close .premium-icon, .board-close .premium-icon { width: 18px; height: 18px; }
+
 body {
   background-image:
     radial-gradient(ellipse at 8% 0%, rgba(88, 101, 242, .045), transparent 35%),
