@@ -1343,7 +1343,7 @@ function updateMeetingUI() {
   $('#participant-count').textContent = `${count} ${count === 1 ? 'person' : 'people'}`;
   $('#people-tab-count').textContent = count;
   $('#people-heading-count').textContent = count;
-  $('#stage-empty').hidden = count > 1;
+  $('#stage-empty').hidden = count <= 1;
   const connectionStates = [...state.connections.values()].map((entry) => entry.pc.connectionState);
   const quality = $('#connection-status')?.dataset.quality;
   const qualityLabel = quality && quality !== 'unknown' ? ` · ${quality[0].toUpperCase()}${quality.slice(1)} connection` : '';
@@ -1469,11 +1469,17 @@ function showReaction(reaction, sender = 'You') {
 }
 
 function sendReaction(reaction) {
-  if (!state.socket?.connected || !state.room || state.waiting) return toast('Reactions are unavailable while reconnecting.', 'error');
-  state.socket.emit('room:reaction', { roomId: state.room.id, reaction }, (result) => {
+  showReaction(reaction);
+  if (!state.room || state.waiting) return;
+  const deliver = () => state.socket?.emit('room:reaction', { roomId: state.room.id, reaction }, (result) => {
     if (!result?.ok) toast(result?.error || 'Reaction could not be sent.', 'error');
   });
-  showReaction(reaction);
+  if (state.socket?.connected) return deliver();
+  if (typeof window.io === 'function') {
+    connectRoomSocket();
+    state.socket?.once('connect', deliver);
+    toast('Connecting to the room…');
+  } else toast('Reaction shown to you, but live room sync is unavailable.', 'error');
 }
 
 function ensureInteractionControls() {
@@ -1484,7 +1490,7 @@ function ensureInteractionControls() {
   hand.innerHTML = `<span class="control-symbol" aria-hidden="true">${premiumIcon('hand')}</span><small>Raise hand</small>`;
   const reactions = document.createElement('div');
   reactions.className = 'reaction-control';
-  reactions.innerHTML = '<button class="control-button control-standard" id="toggle-reactions" type="button" aria-expanded="false" aria-controls="reaction-menu"><span class="control-symbol" aria-hidden="true">☺</span><small>React</small></button><div class="reaction-menu" id="reaction-menu" hidden role="menu"><button type="button" data-reaction="thumbs-up" role="menuitem" aria-label="Thumbs up">👍</button><button type="button" data-reaction="applause" role="menuitem" aria-label="Applause">👏</button><button type="button" data-reaction="heart" role="menuitem" aria-label="Heart">❤️</button><button type="button" data-reaction="laugh" role="menuitem" aria-label="Laugh">😂</button></div>';
+  reactions.innerHTML = `<button class="control-button control-standard" id="toggle-reactions" type="button" aria-expanded="false" aria-controls="reaction-menu"><span class="control-symbol" aria-hidden="true">${premiumIcon('sparkles')}</span><small>React</small></button><div class="reaction-menu" id="reaction-menu" hidden role="menu"><button type="button" data-reaction="thumbs-up" role="menuitem" aria-label="Thumbs up">👍</button><button type="button" data-reaction="applause" role="menuitem" aria-label="Applause">👏</button><button type="button" data-reaction="heart" role="menuitem" aria-label="Heart">❤️</button><button type="button" data-reaction="laugh" role="menuitem" aria-label="Laugh">😂</button></div>`;
   center.insertBefore(hand, center.firstChild);
   center.insertBefore(reactions, hand.nextSibling);
   hand.addEventListener('click', () => {
