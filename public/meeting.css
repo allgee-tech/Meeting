@@ -87,6 +87,14 @@ body {
 .modal-icon .premium-icon, .quick-icon .premium-icon, .board-icon .premium-icon { width: 1.2em; height: 1.2em; }
 .topbar-invite > span .premium-icon { width: 14px; height: 14px; }
 .aside-close .premium-icon, .modal-close .premium-icon, .board-close .premium-icon { width: 18px; height: 18px; }
+.modal-icon, .chat-welcome-icon { background: linear-gradient(145deg, var(--brand-soft), rgba(34, 211, 238, .14)); border: 1px solid rgba(124, 134, 255, .2); box-shadow: inset 0 1px rgba(255, 255, 255, .28), 0 8px 22px rgba(88, 101, 242, .12); }
+.modal-icon .premium-icon, .chat-welcome-icon .premium-icon { width: 21px; height: 21px; stroke-width: 1.65; }
+.premium-empty-illustration { width: 96px; height: 72px; display: grid; place-items: center; }
+.premium-empty-illustration svg { width: 96px; height: 72px; overflow: visible; }
+.premium-empty-illustration .empty-icon-back { fill: rgba(124, 134, 255, .18); stroke: rgba(124, 134, 255, .7); stroke-width: 1.5; }
+.premium-empty-illustration .empty-icon-front { fill: rgba(34, 211, 238, .18); stroke: rgba(34, 211, 238, .82); stroke-width: 1.5; }
+.premium-empty-illustration circle { fill: var(--cyan); opacity: .9; }
+.premium-empty-illustration path { fill: none; stroke: var(--brand); stroke-width: 2.2; stroke-linecap: round; }
 
 body {
   background-image:
