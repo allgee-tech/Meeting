@@ -1477,8 +1477,9 @@ function renderPeople() {
 }
 
 function syncParticipantState(changes = {}) {
-  if (!state.room || !state.peerId || !state.socket?.connected || state.waiting) return;
-  state.socket.emit('room:participant-state', { roomId: state.room.id, peerId: state.peerId, state: changes });
+  if (!state.room || !state.peerId || state.waiting) return;
+  broadcast({ kind: 'participant-state', id: state.peerId, state: changes });
+  if (state.socket?.connected) state.socket.emit('room:participant-state', { roomId: state.room.id, peerId: state.peerId, state: changes });
 }
 
 function showReaction(reaction, sender = 'You') {
@@ -1494,6 +1495,7 @@ function showReaction(reaction, sender = 'You') {
 async function sendReaction(reaction) {
   showReaction(reaction);
   if (!state.room || state.waiting) return;
+  if (broadcast({ kind: 'reaction', reaction }) > 0) return;
   if (typeof window.io !== 'function') return toast('Reaction shown to you, but live room sync is unavailable.', 'error');
   connectRoomSocket();
   const started = Date.now();
@@ -1655,7 +1657,15 @@ function broadcast(payload) {
 function handleRoomMessage(peer, raw) {
   let payload;
   try { payload = JSON.parse(raw); } catch { return; }
-  if (payload.kind === 'chat') {
+  if (payload.kind === 'participant-state' && payload.state && typeof payload.state === 'object') {
+    const participant = state.remotePeers.get(peer.id);
+    if (!participant) return;
+    Object.assign(participant, payload.state);
+    $(`[data-peer-id="${CSS.escape(peer.id)}"]`)?.classList.toggle('screen-share-tile', participant.screenSharing === true);
+    updateMeetingUI();
+  } else if (payload.kind === 'reaction' && typeof payload.reaction === 'string') {
+    showReaction(payload.reaction, peer.name || 'A teammate');
+  } else if (payload.kind === 'chat') {
     displayChatMessage({ ...payload, sender: peer.name, initials: peer.initials }, false);
     if (!state.chatOpen || state.activeTab !== 'chat') { state.unread = true; $('#chat-dot').hidden = false; $('#chat-tab-dot').hidden = false; }
   } else if (payload.kind === 'whiteboard:stroke') drawRemoteStroke(payload);
