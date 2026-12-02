@@ -892,6 +892,15 @@ textarea:focus-visible,
 .board-tool.active { box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 12%, transparent); }
 .board-tool-divider { height: 22px; margin: 0 3px; }
 .board-close { width: 34px; height: 34px; border-radius: 9px; }
+.board-extra-tools { display: inline-flex; align-items: center; gap: 6px; }
+.board-tool:disabled { opacity: .38; cursor: not-allowed; }
+.board-color-control { display: grid; place-items: center; width: 34px; height: 34px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface); cursor: pointer; }
+.board-color-control::before { width: 16px; height: 16px; border: 2px solid var(--surface); border-radius: 50%; background: var(--board-ink, #456b4a); box-shadow: 0 0 0 1px var(--border); content: ''; }
+.board-color-control input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.board-width-control { height: 34px; min-width: 74px; padding: 0 8px; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 9px; font: 700 9px var(--font-ui); }
+.board-canvas-paper { --board-ink: #456b4a; }
+.board-color-control:has(input:focus-visible) { outline: 3px solid var(--focus-ring); outline-offset: 2px; }
+.whiteboard-modal.no-grid .board-canvas-paper::before { display: none; }
 
 /* Presentation mode mirrors the familiar meeting layout: the shared screen leads,
    while participant cameras stay visible as a compact filmstrip. */

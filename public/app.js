@@ -66,7 +66,7 @@ const state = {
   statsTimer: null, statsRunning: false, recoveryTimers: new Map(), recoveryAttempts: new Map(),
   chatOpen: true, activeTab: 'chat', unread: false, screenSharing: false, boardDrawing: false,
   modalTrigger: null, whiteboardTrigger: null,
-  boardColor: '#456b4a', boardErase: false, boardStrokes: [], fileTransfers: new Map(),
+  boardColor: '#456b4a', boardWidth: 3, boardErase: false, boardGrid: true, boardStrokes: [], boardRedo: [], fileTransfers: new Map(),
   lobbyStream: null, lobbyAudioContext: null, lobbyMeterFrame: 0, lobbyReady: false, lobbyPreparing: false,
   waiting: false, waitingPoll: null, admissionResolver: null, waitingParticipants: [], waitingListLoading: false,
   handRaised: false, reactionTimer: null, socketRoomReady: false,
@@ -1660,6 +1660,15 @@ function handleRoomMessage(peer, raw) {
     const strokes = new Map(state.boardStrokes.map((stroke) => [stroke.id, stroke]));
     for (const stroke of payload.strokes) if (stroke?.id && Array.isArray(stroke.points)) strokes.set(stroke.id, stroke);
     state.boardStrokes = [...strokes.values()];
+    updateWhiteboardHistoryControls();
+    if (!$('#whiteboard-modal').hidden) redrawBoard();
+  }
+  else if (payload.kind === 'whiteboard:undo' && typeof payload.strokeId === 'string') {
+    state.boardStrokes = state.boardStrokes.filter((stroke) => stroke.id !== payload.strokeId);
+    if (!$('#whiteboard-modal').hidden) redrawBoard();
+  }
+  else if (payload.kind === 'whiteboard:redo' && payload.stroke?.id) {
+    if (!state.boardStrokes.some((stroke) => stroke.id === payload.stroke.id)) state.boardStrokes.push(payload.stroke);
     if (!$('#whiteboard-modal').hidden) redrawBoard();
   }
   else if (payload.kind === 'whiteboard:clear') clearBoard(false);
@@ -1806,10 +1815,53 @@ async function stopScreenShare() {
 }
 
 function openWhiteboard() {
+  ensureWhiteboardTools();
   state.whiteboardTrigger = document.activeElement;
   $('#whiteboard-modal').hidden = false;
   resizeCanvas();
   $('#close-whiteboard').focus();
+}
+
+function ensureWhiteboardTools() {
+  const tools = $('.whiteboard-tools');
+  if (!tools || $('#board-undo')) return;
+  const divider = $('.board-tool-divider', tools);
+  const extras = document.createElement('span');
+  extras.className = 'board-extra-tools';
+  extras.innerHTML = `<button class="board-tool" id="board-undo" type="button" title="Undo" aria-label="Undo last stroke">${premiumIcon('arrow-left')}</button><button class="board-tool" id="board-redo" type="button" title="Redo" aria-label="Redo last stroke">${premiumIcon('arrow-right')}</button><label class="board-color-control" title="Ink color"><span class="visually-hidden">Ink color</span><input id="board-color" type="color" value="${state.boardColor}" aria-label="Choose ink color"></label><select class="board-width-control" id="board-width" title="Stroke width" aria-label="Stroke width"><option value="2">Fine</option><option value="3" selected>Medium</option><option value="6">Bold</option><option value="10">Marker</option></select><button class="board-tool" id="board-grid" type="button" title="Toggle grid" aria-label="Toggle canvas grid" aria-pressed="true">${premiumIcon('grid')}</button>`;
+  tools.insertBefore(extras, divider);
+  $('#board-undo').addEventListener('click', undoBoard);
+  $('#board-redo').addEventListener('click', redoBoard);
+  $('#board-color').addEventListener('input', (event) => { state.boardColor = event.target.value; $('.board-canvas-paper')?.style.setProperty('--board-ink', state.boardColor); state.boardErase = false; $('#board-erase').classList.remove('active'); $('#board-pen').classList.add('active'); });
+  $('#board-width').addEventListener('change', (event) => { state.boardWidth = Number(event.target.value) || 3; });
+  $('#board-grid').addEventListener('click', () => {
+    state.boardGrid = !state.boardGrid;
+    $('#whiteboard-modal').classList.toggle('no-grid', !state.boardGrid);
+    $('#board-grid').setAttribute('aria-pressed', String(state.boardGrid));
+  });
+  updateWhiteboardHistoryControls();
+  $('.board-canvas-paper')?.style.setProperty('--board-ink', state.boardColor);
+}
+
+function updateWhiteboardHistoryControls() {
+  $('#board-undo')?.toggleAttribute('disabled', state.boardStrokes.length === 0);
+  $('#board-redo')?.toggleAttribute('disabled', state.boardRedo.length === 0);
+}
+
+function undoBoard() {
+  const stroke = state.boardStrokes.pop();
+  if (!stroke) return;
+  state.boardRedo.push(stroke);
+  broadcast({ kind: 'whiteboard:undo', strokeId: stroke.id });
+  redrawBoard(); updateWhiteboardHistoryControls();
+}
+
+function redoBoard() {
+  const stroke = state.boardRedo.pop();
+  if (!stroke) return;
+  state.boardStrokes.push(stroke);
+  broadcast({ kind: 'whiteboard:redo', stroke });
+  redrawBoard(); updateWhiteboardHistoryControls();
 }
 
 function resizeCanvas() {
@@ -1819,7 +1871,7 @@ function resizeCanvas() {
   const dpr = window.devicePixelRatio || 1;
   canvas.width = Math.max(1, Math.round(rect.width * dpr));
   canvas.height = Math.max(1, Math.round(rect.height * dpr));
-  const context = canvas.getContext('2d'); context.scale(dpr, dpr); context.lineCap = 'round'; context.lineJoin = 'round'; context.lineWidth = 3;
+  const context = canvas.getContext('2d'); context.scale(dpr, dpr); context.lineCap = 'round'; context.lineJoin = 'round'; context.lineWidth = state.boardWidth;
   redrawBoard();
 }
 
@@ -1842,16 +1894,18 @@ function moveBoardStroke(event) {
   const context = canvas.getContext('2d'); context.beginPath();
   const previous = state.currentStroke[state.currentStroke.length - 2];
   context.moveTo(previous.x * rect.width, previous.y * rect.height); context.lineTo(point.x * rect.width, point.y * rect.height);
-  context.strokeStyle = state.boardErase ? '#ffffff' : state.boardColor; context.lineWidth = state.boardErase ? 20 : 3; context.stroke();
+  context.strokeStyle = state.boardErase ? '#ffffff' : state.boardColor; context.lineWidth = state.boardErase ? 20 : state.boardWidth; context.stroke();
 }
 
 function endBoardStroke() {
   if (!state.boardDrawing) return;
   state.boardDrawing = false;
   if (state.currentStroke.length > 1) {
-    const stroke = { id: crypto.randomUUID(), points: state.currentStroke, color: state.boardErase ? '#ffffff' : state.boardColor, width: state.boardErase ? 20 : 3 };
+    const stroke = { id: crypto.randomUUID(), points: state.currentStroke, color: state.boardErase ? '#ffffff' : state.boardColor, width: state.boardErase ? 20 : state.boardWidth };
     state.boardStrokes.push(stroke);
+    state.boardRedo = [];
     broadcast({ kind: 'whiteboard:stroke', ...stroke });
+    updateWhiteboardHistoryControls();
   }
   state.currentStroke = [];
 }
@@ -1859,6 +1913,7 @@ function endBoardStroke() {
 function drawRemoteStroke(payload) {
   if (!Array.isArray(payload.points) || payload.points.length < 2) return;
   if (payload.id && !state.boardStrokes.some((stroke) => stroke.id === payload.id)) state.boardStrokes.push(payload);
+  updateWhiteboardHistoryControls();
   if (!$('#whiteboard-modal').hidden) paintBoardStroke(payload);
 }
 
@@ -1882,7 +1937,9 @@ function clearBoard(announce = true) {
   const canvas = $('#whiteboard-canvas'); const context = canvas.getContext('2d');
   context.clearRect(0, 0, canvas.width, canvas.height);
   state.boardStrokes = [];
+  state.boardRedo = [];
   if (announce) broadcast({ kind: 'whiteboard:clear' });
+  updateWhiteboardHistoryControls();
 }
 
 function closeBoard() {
