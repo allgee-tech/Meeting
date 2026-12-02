@@ -21,6 +21,7 @@ const premiumIconPaths = {
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
   moon: '<path d="M20 15.5A8.5 8.5 0 0 1 8.5 4 8.5 8.5 0 1 0 20 15.5Z"/>',
   hand: '<path d="M8 11V6a1.5 1.5 0 0 1 3 0v4-6a1.5 1.5 0 0 1 3 0v6-5a1.5 1.5 0 0 1 3 0v7-3a1.5 1.5 0 0 1 3 0v4c0 4.4-2.5 7-7 7h-1.5c-2 0-3.3-.8-4.5-2.5L5.5 14a1.8 1.8 0 0 1 2.5-2.5Z"/>',
+  person: '<circle cx="12" cy="8" r="3.5"/><rect x="5" y="13" width="14" height="7" rx="3.2"/>',
   sparkles: '<path d="m12 3 1.2 4.8L18 9l-4.8 1.2L12 15l-1.2-4.8L6 9l4.8-1.2L12 3ZM19 15l.6 2.4L22 18l-2.4.6L19 21l-.6-2.4L16 18l2.4-.6L19 15Z"/>',
 };
 
@@ -47,6 +48,10 @@ function upgradePremiumIcons() {
       if (!element.querySelector('.premium-icon')) element.innerHTML = premiumIcon(name);
     });
   }
+  const localPlaceholder = $('#local-placeholder .tile-person');
+  if (localPlaceholder) localPlaceholder.outerHTML = `<span class="premium-avatar-placeholder" aria-hidden="true">${premiumIcon('person')}</span>`;
+  const emptyIllustration = $('.empty-illustration');
+  if (emptyIllustration) emptyIllustration.innerHTML = premiumIcon('person');
 }
 const state = {
   user: null, csrfToken: '', authMode: 'register', currentPage: 'home', room: null, socket: null,
@@ -1304,7 +1309,7 @@ function renderRemoteTile(peer, stream) {
     const video = document.createElement('video');
     video.autoplay = true; video.playsInline = true; video.srcObject = stream;
     const placeholder = document.createElement('div'); placeholder.className = 'tile-placeholder';
-    placeholder.innerHTML = '<span class="tile-person"></span>';
+    placeholder.innerHTML = `<span class="premium-avatar-placeholder" aria-hidden="true">${premiumIcon('person')}</span>`;
     const label = document.createElement('div'); label.className = 'tile-label';
     label.innerHTML = `<span class="mic-status">${peer.micOn === false ? '×' : '♫'}</span><span>${escapeHtml(peer.name)}</span><span class="tile-speaking-dot"></span>`;
     tile.append(video, placeholder, label);
