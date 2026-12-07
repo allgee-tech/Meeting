@@ -71,7 +71,7 @@ const state = {
   chatOpen: true, activeTab: 'chat', unread: false, screenSharing: false, boardDrawing: false,
   modalTrigger: null, whiteboardTrigger: null,
   boardColor: '#456b4a', boardWidth: 3, boardTool: 'pen', boardErase: false, boardGrid: true, boardStrokes: [], boardRedo: [], boardSelection: null, fileTransfers: new Map(),
-  lobbyStream: null, lobbyAudioContext: null, lobbyMeterFrame: 0, lobbyReady: false, lobbyPreparing: false,
+  lobbyStream: null, lobbyAudioContext: null, lobbyMeterFrame: 0, lobbyReady: false, lobbyPreparing: false, lobbyRequestId: 0,
   waiting: false, waitingPoll: null, admissionResolver: null, waitingParticipants: [], waitingListLoading: false,
   handRaised: false, reactionTimer: null, socketRoomReady: false, recording: false, recorder: null, recordingChunks: [], recordingCanvas: null, recordingFrame: 0, transcript: '', speechRecognition: null,
 };
@@ -817,6 +817,7 @@ function ensureJoinLobby() {
 let joinLobbyResolver = null;
 
 function stopLobbyMedia() {
+  state.lobbyRequestId += 1;
   state.lobbyStream?.getTracks().forEach((track) => track.stop());
   state.lobbyStream = null;
   if (state.lobbyMeterFrame) cancelAnimationFrame(state.lobbyMeterFrame);
@@ -889,17 +890,24 @@ async function prepareLobbyMedia() {
   }
   const cameraId = $('#join-lobby-camera')?.value;
   const microphoneId = $('#join-lobby-microphone')?.value;
+  stopLobbyMedia();
+  const requestId = state.lobbyRequestId;
   state.lobbyPreparing = true;
   setBusy(enable, true);
-  setBusy(join, true);
+  setBusy(join, false);
   status.textContent = 'Requesting device access…';
   try {
-    stopLobbyMedia();
-    state.lobbyStream = await navigator.mediaDevices.getUserMedia({
+    const stream = await navigator.mediaDevices.getUserMedia({
       audio: microphoneId ? { deviceId: { exact: microphoneId } } : true,
       video: cameraId ? { deviceId: { exact: cameraId }, width: { ideal: 1280 }, height: { ideal: 720 } } : { width: { ideal: 1280 }, height: { ideal: 720 } },
     });
+    if (requestId !== state.lobbyRequestId || lobby.hidden) {
+      stream.getTracks().forEach((track) => track.stop());
+      return;
+    }
+    state.lobbyStream = stream;
     const devices = await navigator.mediaDevices.enumerateDevices();
+    if (requestId !== state.lobbyRequestId || lobby.hidden) return;
     renderLobbyDevices(devices);
     $('#join-lobby-preview').srcObject = state.lobbyStream;
     $('#join-lobby-preview').hidden = false;
@@ -909,16 +917,20 @@ async function prepareLobbyMedia() {
     status.textContent = 'Your devices are ready.';
     startLobbyMeter(state.lobbyStream);
   } catch (error) {
-    stopLobbyMedia();
+    if (requestId !== state.lobbyRequestId || lobby.hidden) return;
+    state.lobbyStream?.getTracks().forEach((track) => track.stop());
+    state.lobbyStream = null;
     $('#join-lobby-preview').hidden = true;
     $('#join-lobby-placeholder').hidden = false;
     $('#join-lobby-camera-state').textContent = error.name === 'NotAllowedError' ? 'Permission needed' : 'Camera unavailable';
     $('#join-lobby-mic-label').textContent = error.name === 'NotAllowedError' ? 'Permission denied' : 'Microphone unavailable';
     status.textContent = error.name === 'NotAllowedError' ? 'Camera or microphone permission was denied. You can join with devices off.' : `Could not access your devices: ${error.message}`;
   } finally {
-    state.lobbyPreparing = false;
-    setBusy(enable, false);
-    setBusy(join, false);
+    if (requestId === state.lobbyRequestId) {
+      state.lobbyPreparing = false;
+      setBusy(enable, false);
+      setBusy(join, false);
+    }
   }
 }
 
@@ -934,9 +946,9 @@ async function openJoinLobby(room) {
   $('#join-lobby-camera-state', lobby).textContent = 'Camera unavailable';
   $('#join-lobby-mic-label', lobby).textContent = 'Waiting for permission';
   state.lobbyPreparing = false;
-  setBusy($('#join-lobby-join', lobby), true);
+  setBusy($('#join-lobby-join', lobby), false);
   lobby.hidden = false;
-  try { renderLobbyDevices(await navigator.mediaDevices.enumerateDevices()); } catch {}
+  navigator.mediaDevices?.enumerateDevices?.().then(renderLobbyDevices).catch(() => {});
   prepareLobbyMedia();
   requestAnimationFrame(() => $('#join-lobby-join', lobby)?.focus());
   return new Promise((resolve) => { joinLobbyResolver = resolve; });
@@ -1038,14 +1050,13 @@ async function joinRoom(roomId) {
       if (admission?.status !== 'admitted') throw new Error(admission?.reason || 'The host did not admit you.');
       joined = await api(`/api/rooms/${room.id}/join`, { method: 'POST', body: JSON.stringify({ peerId: state.peerId }) });
       state.waiting = false;
-      joinSocketRoom();
     }
     $('#local-label').textContent = `${joined.self.name} (You)`;
-    for (const peer of joined.peers) await addPeer(peer);
     state.startedAt = Date.now();
     updateMeetingUI();
     startMeetingTimers();
     connectRoomSocket();
+    await Promise.all(joined.peers.map((peer) => addPeer(peer)));
     await syncPeers();
     refreshWorkspaceRooms();
     if (mediaError) toast('Camera and microphone are off. You can still join and use chat.', 'error');
