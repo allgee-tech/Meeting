@@ -1380,7 +1380,7 @@ function updateMeetingUI() {
   $('#participant-count').textContent = `${count} ${count === 1 ? 'person' : 'people'}`;
   $('#people-tab-count').textContent = count;
   $('#people-heading-count').textContent = count;
-  $('#stage-empty').hidden = count <= 1;
+  $('#stage-empty').hidden = count > 1;
   updatePresentationLayout();
   const connectionStates = [...state.connections.values()].map((entry) => entry.pc.connectionState);
   const quality = $('#connection-status')?.dataset.quality;
