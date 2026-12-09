@@ -62,7 +62,7 @@ function upgradePremiumIcons() {
   if (emptyIllustration) emptyIllustration.innerHTML = premiumIcon('person');
 }
 const state = {
-  user: null, csrfToken: '', authMode: 'register', currentPage: 'home', room: null, socket: null,
+  user: null, csrfToken: '', authMode: 'register', currentPage: 'home', room: null, pendingRoom: null, socket: null,
   resetToken: '',
   iceServers: [{ urls: 'stun:stun.l.google.com:19302' }],
   peerId: '', localStream: null, screenStream: null, connections: new Map(), remotePeers: new Map(),
@@ -763,10 +763,16 @@ function closeModal() {
   if (trigger instanceof HTMLElement && trigger.isConnected && !trigger.closest('[hidden]')) trigger.focus();
 }
 
-async function createAndJoinRoom(name = 'Quick team sync') {
+async function createAndJoinRoom(name = 'Quick team sync', startImmediately = false) {
   try {
     const { room } = await api('/api/rooms', { method: 'POST', body: JSON.stringify({ name }) });
-    await joinRoom(room.id);
+    if (startImmediately) await joinRoom(room.id);
+    else {
+      state.pendingRoom = room;
+      openInvite(room, true);
+      refreshWorkspaceRooms();
+    }
+    return room;
   } catch (error) { toast(error.message, 'error'); }
 }
 
@@ -2242,12 +2248,17 @@ async function copyText(value, label) {
   catch { const input = $('#invite-link-input'); input.value = value; input.select(); document.execCommand('copy'); toast(`${label} copied.`); }
 }
 
-function inviteLink() { return state.room ? `${location.origin}/?room=${encodeURIComponent(state.room.id)}` : ''; }
+function inviteLink(room = state.room) { return room ? `${location.origin}/?room=${encodeURIComponent(room.id)}` : ''; }
 
-function openInvite() {
-  if (!state.room) return;
-  $('#invite-link-input').value = inviteLink();
-  $('#invite-room-code').textContent = state.room.id;
+function openInvite(room = state.room, beforeStart = false) {
+  if (!room) return;
+  $('#invite-link-input').value = inviteLink(room);
+  $('#invite-room-code').textContent = room.id;
+  $('#invite-title').textContent = beforeStart ? 'Your meeting is ready to share' : 'Bring someone in';
+  $('#invite-description').textContent = beforeStart
+    ? 'Share this link now. Your meeting starts when you select Start meeting.'
+    : "Send this link to anyone you'd like to meet with.";
+  $('#start-created-meeting').hidden = !beforeStart;
   openModal('invite-modal');
 }
 
@@ -2395,7 +2406,7 @@ function attachEvents() {
     try { await joinRoom(code); }
     finally { setBusy(submitButton, false); }
   });
-  $('#quick-board').addEventListener('click', async () => { await createAndJoinRoom('Ideas workshop'); if (state.room) openWhiteboard(); });
+  $('#quick-board').addEventListener('click', async () => { await createAndJoinRoom('Ideas workshop', true); if (state.room) openWhiteboard(); });
   $$('.nav-item').forEach((item) => item.addEventListener('click', () => renderPage(item.dataset.view)));
   $('#view-all-meetings').addEventListener('click', () => renderPage('history'));
   document.addEventListener('click', (event) => {
@@ -2403,7 +2414,7 @@ function attachEvents() {
     const joinButton = target?.closest('[data-join-room-id]');
     if (joinButton) { joinRoom(joinButton.dataset.joinRoomId); return; }
     const action = target?.closest('[data-open-action]')?.dataset.openAction;
-    if (action === 'board') createAndJoinRoom('Ideas workshop').then(() => { if (state.room) openWhiteboard(); });
+    if (action === 'board') createAndJoinRoom('Ideas workshop', true).then(() => { if (state.room) openWhiteboard(); });
     else if (action === 'retryRooms') refreshWorkspaceRooms();
     else if (action === 'retryMeetings') loadRoomHistory($('#meeting-history'), { activeOnly: state.currentPage === 'meetings' });
     else if (action === 'meeting') openModal('meeting-modal');
@@ -2419,8 +2430,15 @@ function attachEvents() {
   $('#empty-invite').addEventListener('click', openInvite);
   $('#people-invite').addEventListener('click', openInvite);
   $('#invite-teammate').addEventListener('click', () => state.room ? openInvite() : openModal('meeting-modal'));
-  $('#copy-invite').addEventListener('click', () => copyText(inviteLink(), 'Invite link'));
-  $('#copy-code').addEventListener('click', () => copyText(state.room?.id || '', 'Room code'));
+  $('#copy-invite').addEventListener('click', () => copyText($('#invite-link-input').value, 'Invite link'));
+  $('#copy-code').addEventListener('click', () => copyText($('#invite-room-code').textContent, 'Room code'));
+  $('#start-created-meeting').addEventListener('click', () => {
+    const room = state.pendingRoom;
+    if (!room) return;
+    state.pendingRoom = null;
+    closeModal();
+    joinRoom(room.id);
+  });
   $('#toggle-mic').addEventListener('click', async () => {
     state.micOn = !state.micOn;
     const track = state.localStream?.getAudioTracks()[0];

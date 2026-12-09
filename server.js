@@ -108,6 +108,7 @@ for (const savedRoom of Array.isArray(persisted.rooms) ? persisted.rooms : []) {
     ownerId: savedRoom.ownerId,
     ownerName: String(savedRoom.ownerName || 'Meeting user').slice(0, 48),
     createdAt: savedRoom.createdAt || new Date().toISOString(),
+    endedAt: savedRoom.endedAt || null,
     memberIds: new Set((Array.isArray(savedRoom.memberIds) ? savedRoom.memberIds : [savedRoom.ownerId]).filter((id) => !removedDemoIds.has(id))),
     cohostIds: new Set((Array.isArray(savedRoom.cohostIds) ? savedRoom.cohostIds : []).filter((id) => !removedDemoIds.has(id))),
     waitingRoom: savedRoom.waitingRoom === true,
@@ -124,7 +125,7 @@ function persistStore() {
   const activeSessions = [...sessions.entries()].filter(([, session]) => !session.guest && session.expiresAt > Date.now());
   const savedRooms = [...rooms.values()].map((room) => ({
     id: room.id, name: room.name, ownerId: room.ownerId, ownerName: room.ownerName,
-    createdAt: room.createdAt, memberIds: [...(room.memberIds || [room.ownerId])],
+    createdAt: room.createdAt, endedAt: room.endedAt || null, memberIds: [...(room.memberIds || [room.ownerId])],
     cohostIds: [...(room.cohostIds || [])], waitingRoom: room.waitingRoom === true, locked: room.locked === true, artifacts: room.artifacts || [],
   }));
   fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -693,15 +694,15 @@ async function handleApi(req, res, url) {
     if (!action && method === 'GET') return send(res, 200, { room: roomSummary(room) });
 
     if (action === 'join' && method === 'POST') {
+      if (room.endedAt) return send(res, 410, { error: 'This meeting has ended.' });
       const body = await readJson(req);
       const peerId = String(body.peerId || '').slice(0, 64);
       if (!/^[\w-]{8,64}$/.test(peerId)) return send(res, 400, { error: 'A valid device id is required.' });
-      const peer = { id: peerId, userId: user.id, name: user.name, initials: initials(user.name), lastSeen: Date.now() };
+      const peer = { id: peerId, userId: user.id, isGuest: user.isGuest === true, name: user.name, initials: initials(user.name), lastSeen: Date.now() };
       if (room.locked && !isRoomHost(room, user)) return send(res, 423, { error: 'This meeting is locked by the host.' });
       if (room.waitingRoom && !isRoomHost(room, user)) {
         peer.requestedAt = new Date().toISOString();
         room.waitingPeers.set(peerId, peer);
-        if (!user.isGuest) room.memberIds.add(user.id);
         persistStore();
         if (socketServer) {
           for (const activePeer of room.peers.values()) {
@@ -735,6 +736,7 @@ async function handleApi(req, res, url) {
       if (!room.waitingRoom) {
         for (const [peerId, waitingPeer] of room.waitingPeers) {
           room.peers.set(peerId, waitingPeer);
+          if (!waitingPeer.isGuest) room.memberIds.add(waitingPeer.userId);
           room.signals.set(peerId, []);
           room.waitingPeers.delete(peerId);
           socketServer?.sockets.sockets.get(waitingPeer.socketId)?.emit('room:admission', { status: 'admitted', room: roomSummary(room) });
@@ -769,16 +771,19 @@ async function handleApi(req, res, url) {
           if (!waitingPeer) continue;
           room.waitingPeers.delete(peerId);
           room.peers.set(peerId, waitingPeer);
+          if (!waitingPeer.isGuest) room.memberIds.add(waitingPeer.userId);
           room.signals.set(peerId, []);
           socketServer?.sockets.sockets.get(waitingPeer.socketId)?.emit('room:admission', { status: 'admitted', room: roomSummary(room) });
         } else if (action === 'reject') {
           if (!waitingPeer) continue;
           room.waitingPeers.delete(peerId);
+          if (![...room.peers.values()].some((peer) => peer.userId === waitingPeer.userId)) room.memberIds.delete(waitingPeer.userId);
           socketServer?.sockets.sockets.get(waitingPeer.socketId)?.emit('room:admission', { status: 'rejected', reason: 'The host did not admit you.' });
         } else if (action === 'remove') {
           if (!activePeer || activePeer.userId === room.ownerId) continue;
           room.peers.delete(peerId);
           room.signals.delete(peerId);
+          room.cohostIds.delete(activePeer.userId);
           socketServer?.sockets.sockets.get(activePeer.socketId)?.emit('room:admission', { status: 'removed', reason: 'You were removed by the host.' });
           socketServer?.to(`room:${room.id}`).emit('room:peer-left', { id: peerId });
         }
