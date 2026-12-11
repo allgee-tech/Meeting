@@ -356,8 +356,12 @@ body{
 .admin-card-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
 .admin-card-heading h2{margin:5px 0 0;font-size:15px;letter-spacing:-.3px}
 .admin-card-actions{display:flex;align-items:center;gap:8px}
+.admin-access-help{margin:-3px 0 11px;color:var(--muted);font-size:9px;line-height:1.5}
 .admin-export{min-height:27px;padding:0 10px;border:1px solid rgba(75,165,194,.22);border-radius:8px;background:rgba(75,165,194,.08);color:#167d9f;font-size:9px;font-weight:650;cursor:pointer}
 .admin-export:hover{background:rgba(75,165,194,.15)}
+.admin-access-button{min-height:26px;padding:0 9px;border:1px solid rgba(75,165,194,.24);border-radius:7px;background:rgba(75,165,194,.09);color:#167d9f;font:inherit;font-size:8px;font-weight:700;cursor:pointer}
+.admin-access-button:hover:not(:disabled){background:rgba(75,165,194,.17)}
+.admin-access-button:disabled{opacity:.5;cursor:not-allowed}
 .admin-filters{display:flex;gap:8px;margin:0 0 8px}
 .admin-search{flex:1;min-width:140px}
 .admin-search input,.admin-select-label select{width:100%;height:34px;padding:0 11px;border:1px solid rgba(95,151,170,.2);border-radius:8px;background:rgba(255,255,255,.72);color:var(--ink);font:inherit;font-size:10px;outline:none}
@@ -395,6 +399,7 @@ html[data-theme="dark"] .admin-table-wrap td:first-child small{color:#8eaab8}
 html[data-theme="dark"] .admin-role,html[data-theme="dark"] .admin-room-status{background:rgba(144,198,220,.12);color:#b2d4e1}
 html[data-theme="dark"] .admin-search input,html[data-theme="dark"] .admin-select-label select{background:rgba(8,25,38,.72);border-color:rgba(144,198,220,.2);color:#e3f2f8}
 html[data-theme="dark"] .admin-export{background:rgba(73,164,194,.12);border-color:rgba(142,195,216,.2);color:#91d5e8}
+html[data-theme="dark"] .admin-access-button{background:rgba(73,164,194,.12);border-color:rgba(142,195,216,.2);color:#91d5e8}
 html[data-theme="dark"] .admin-account-status.is-verified{background:rgba(60,163,121,.2);color:#8fd3b0}
 html[data-theme="dark"] .admin-account-status.is-pending{background:rgba(197,141,74,.2);color:#e5bd7e}
 html[data-theme="dark"] .admin-role.is-admin{background:rgba(45,145,176,.22);color:#91d5e8}

@@ -54,7 +54,8 @@ node -e "console.log(require('node:crypto').randomBytes(48).toString('base64url'
 
 - `PORT` — HTTP port; Railway supplies this in production and the local default is `3000`.
 - `SESSION_SECRET` — stable random secret for signed sessions.
-- `ADMIN_EMAIL` — optional comma-separated email allowlist for additional admin-dashboard access. `deiyeshua05@gmail.com` and `deiyeshua@gmail.com` are always admins. Accounts must be verified.
+- `ADMIN_EMAIL` — optional comma-separated email allowlist for initial admin-dashboard access. `deiyeshua05@gmail.com` and `deiyeshua@gmail.com` are initial admins. Verified admins can grant or revoke access for registered, verified accounts from the dashboard; role changes are stored with account data and end the target account's active sessions.
+- To grant admin access, the account must first register and verify its email. An existing admin can then find it in the dashboard's account list and select **Grant**. Admins can use **Revoke** to remove access; an admin cannot change their own role, and at least one verified admin must remain.
 - The admin dashboard is available from the sidebar after signing in, or directly at `/admin` (also `/admin/setup`). The direct link opens sign-in first when needed and requires an authorized admin account.
 - `APP_BASE_URL` — public Meeting origin used in verification and password-reset links, such as `https://meet.example.com`. Required for production email delivery.
 - `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` — SMTP connection and sender settings. Port `465` uses TLS automatically.

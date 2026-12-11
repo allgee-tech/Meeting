@@ -213,6 +213,7 @@ function publicUser(user) {
 }
 
 function isAdmin(user) {
+  if (typeof user?.adminAccess === 'boolean') return user.adminAccess;
   return ADMIN_EMAILS.has(String(user?.email || '').toLowerCase());
 }
 
@@ -618,6 +619,54 @@ async function handleApi(req, res, url) {
       },
       users: accountRows,
       rooms: roomRows.slice(0, 25),
+    });
+  }
+  if (route === '/api/admin/accounts/admin-access' && method === 'POST') {
+    if (!isAdmin(user)) return send(res, 403, { error: 'Admin access is required to manage account roles.' });
+    const body = await readJson(req);
+    const email = String(body.email || '').trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 180 || typeof body.grant !== 'boolean') {
+      return send(res, 400, { error: 'Provide a valid account email and an admin access action.' });
+    }
+    const account = users.get(email);
+    if (!account) return send(res, 404, { error: 'No account exists for this email. The user must register before admin access can be managed.' });
+    if (account.id === user.id) return send(res, 400, { error: 'You cannot change your own admin access.' });
+    if (body.grant && !account.emailVerifiedAt) return send(res, 409, { error: 'This account must verify its email before admin access can be granted.' });
+
+    const currentlyAdmin = isAdmin(account);
+    if (currentlyAdmin === body.grant) {
+      return send(res, 409, { error: body.grant ? 'This account is already an admin.' : 'This account does not have admin access.' });
+    }
+    if (!body.grant) {
+      const verifiedAdmins = [...new Map([...users.values()].map((item) => [item.id, item])).values()]
+        .filter((item) => item.emailVerifiedAt && isAdmin(item));
+      if (verifiedAdmins.length <= 1) return send(res, 409, { error: 'At least one verified admin account must remain.' });
+    }
+
+    const previousAdminAccess = account.adminAccess;
+    const revokedSessions = [...sessions].filter(([, activeSession]) => activeSession.userId === account.id);
+    for (const [id] of revokedSessions) sessions.delete(id);
+    account.adminAccess = body.grant;
+    try {
+      persistStore();
+    } catch (error) {
+      if (previousAdminAccess === undefined) delete account.adminAccess;
+      else account.adminAccess = previousAdminAccess;
+      for (const [id, activeSession] of revokedSessions) sessions.set(id, activeSession);
+      throw error;
+    }
+    if (socketServer && revokedSessions.length) {
+      for (const socket of socketServer.sockets.sockets.values()) {
+        if (socket.data.user?.id === account.id) socket.disconnect(true);
+      }
+    }
+    return send(res, 200, {
+      ok: true,
+      email: account.email,
+      role: isAdmin(account) ? 'admin' : 'member',
+      message: body.grant
+        ? 'Admin access granted. The account must sign in again to use the admin dashboard.'
+        : 'Admin access revoked and active sessions ended.',
     });
   }
   if (route === '/api/ice-config' && method === 'GET') {

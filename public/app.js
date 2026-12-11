@@ -387,8 +387,9 @@ function renderAdminDashboard(container) {
     <div class="admin-toolbar"><p data-admin-error role="alert" hidden></p><span data-admin-updated>Loading workspace data…</span><button class="link-button" type="button" data-admin-refresh>Refresh data ↻</button></div>
     <section class="admin-card">
       <div class="admin-card-heading"><div><span class="eyebrow">ACCESS OVERVIEW</span><h2>Accounts</h2></div><div class="admin-card-actions"><span class="admin-count" data-admin-user-count>—</span><button class="admin-export" type="button" data-admin-export-users>Export CSV</button></div></div>
+      <p class="admin-access-help">Grant or revoke admin access for registered accounts. Email verification is required to grant access, and role changes end the account's active sessions.</p>
       <div class="admin-filters"><label class="admin-search"><span class="visually-hidden">Search accounts</span><input type="search" data-admin-account-search placeholder="Search name or email" autocomplete="off"></label><label class="admin-select-label"><span class="visually-hidden">Filter accounts</span><select data-admin-account-filter><option value="all">All accounts</option><option value="admin">Admins</option><option value="active">Active now</option><option value="pending">Needs verification</option></select></label></div>
-      <div class="admin-table-wrap"><table><thead><tr><th>Account</th><th>Role</th><th>Verification</th><th>Joined</th><th>Last sign-in</th><th>Sessions</th><th>Rooms</th></tr></thead><tbody data-admin-users><tr><td colspan="7">Loading accounts…</td></tr></tbody></table></div>
+      <div class="admin-table-wrap"><table><thead><tr><th>Account</th><th>Role</th><th>Verification</th><th>Joined</th><th>Last sign-in</th><th>Sessions</th><th>Rooms</th><th>Admin access</th></tr></thead><tbody data-admin-users><tr><td colspan="8">Loading accounts…</td></tr></tbody></table></div>
     </section>
     <section class="admin-card">
       <div class="admin-card-heading"><div><span class="eyebrow">ROOM ACTIVITY</span><h2>Recent meetings</h2></div><div class="admin-card-actions"><span class="admin-count">Latest 25</span><button class="admin-export" type="button" data-admin-export-rooms>Export CSV</button></div></div>
@@ -479,7 +480,7 @@ function renderAdminRows(dashboard, data) {
   const accounts = getFilteredAdminAccounts(dashboard);
   dashboard.querySelector('[data-admin-user-count]').textContent = `${accounts.length} of ${(data.users || []).length}`;
   if (!accounts.length) {
-    const row = document.createElement('tr'); appendAdminCell(row, data.users?.length ? 'No accounts match these filters.' : 'No accounts yet.').colSpan = 7; userBody.append(row);
+    const row = document.createElement('tr'); appendAdminCell(row, data.users?.length ? 'No accounts match these filters.' : 'No accounts yet.').colSpan = 8; userBody.append(row);
   } else {
     for (const account of accounts) {
       const row = document.createElement('tr');
@@ -500,6 +501,16 @@ function renderAdminRows(dashboard, data) {
       const sessionsCell = appendAdminCell(row, account.activeSessions ? `${account.activeSessions} active` : '—');
       if (account.activeSessions) sessionsCell.classList.add('admin-session-active');
       appendAdminCell(row, account.roomCount || 0);
+      const accessCell = appendAdminCell(row, '');
+      const accessButton = document.createElement('button');
+      accessButton.className = 'admin-access-button';
+      accessButton.type = 'button';
+      accessButton.textContent = account.role === 'admin' ? 'Revoke' : 'Grant';
+      accessButton.disabled = !account.emailVerified || account.email === state.user?.email;
+      if (!account.emailVerified) accessButton.title = 'This account must verify its email before admin access can be granted.';
+      else if (account.email === state.user?.email) accessButton.title = 'You cannot change your own admin access.';
+      accessButton.addEventListener('click', () => changeAdminAccess(dashboard, account, accessButton));
+      accessCell.append(accessButton);
       userBody.append(row);
     }
   }
@@ -548,6 +559,24 @@ async function loadAdminOverview(dashboard) {
   } finally {
     refresh.disabled = false;
     refresh.textContent = 'Refresh data ↻';
+  }
+}
+
+async function changeAdminAccess(dashboard, account, button) {
+  const grant = account.role !== 'admin';
+  if (!grant && !window.confirm(`Revoke admin access for ${account.email} and end their active sessions?`)) return;
+  setBusy(button, true);
+  try {
+    const result = await api('/api/admin/accounts/admin-access', {
+      method: 'POST',
+      body: JSON.stringify({ email: account.email, grant }),
+    });
+    toast(result.message);
+    await loadAdminOverview(dashboard);
+  } catch (error) {
+    toast(error.message, 'error');
+  } finally {
+    setBusy(button, false);
   }
 }
 
