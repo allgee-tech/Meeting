@@ -12,6 +12,18 @@ textarea {
   font-family: var(--font-ui);
 }
 
+/* Shared finishing rules: keep controls legible and layouts inside the viewport. */
+html { overflow-x: clip; }
+body { min-width: 320px; overflow-x: clip; }
+:where(button, .button, [role="button"]) { white-space: nowrap; }
+:where(button, input, select, textarea, a):focus-visible {
+  outline: 3px solid var(--accent, #5865F2);
+  outline-offset: 3px;
+}
+@media (max-width: 420px) {
+  :where(button, .button, [role="button"]) { max-width: 100%; }
+}
+
 .brand-logo {
   display: block;
   width: 112px;
@@ -619,4 +631,32 @@ html[data-theme="dark"] input:focus-visible { outline: 3px solid rgba(34, 211, 2
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
   }
+}
+
+/* Finish shared polish using the existing indigo brand tokens. */
+:root { --motion-ease: cubic-bezier(.22, .61, .36, 1); }
+body { min-height: 100vh; min-height: 100svh; }
+:where(.auth-shell, .auth-art, .welcome-hero-section, .welcome-closing-section) {
+  min-height: 100vh;
+  min-height: 100svh;
+}
+:where(button, a, input, select, textarea) { transition-timing-function: var(--motion-ease); }
+:where(.button, .new-meeting-button, .send-button, .leave-button) { white-space: nowrap; }
+:where(code, kbd, samp, pre) { font-variant-numeric: slashed-zero tabular-nums; }
+:where(.auth-shell, .welcome-page) { overflow-x: clip; }
+:where(.auth-shell)::before, :where(.auth-shell)::after { isolation: isolate; }
+:where(.auth-shell, .welcome-page) :where(.auth-card-wrap, .welcome-feature-card) { isolation: isolate; }
+:where(.welcome-hero, .button-primary, .new-meeting-button) {
+  box-shadow: 0 12px 28px rgba(88, 101, 242, .18);
+}
+:where(.auth-shell, .welcome-page) :where(.auth-art, .welcome-hero, .welcome-closing-card) {
+  background-size: 100% 100%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .auth-shell::before, .auth-shell::after, .auth-panel {
+    animation-timing-function: var(--motion-ease);
+  }
+}
+@media (max-width: 700px) {
+  :where(.welcome-copy, .welcome-section-heading) { text-wrap: pretty; }
 }
