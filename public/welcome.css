@@ -1,4 +1,4 @@
-:root {
+﻿:root {
   --welcome-bg: #f7f9ff;
   --welcome-surface: rgba(255, 255, 255, .78);
   --welcome-surface-solid: #fff;
@@ -735,3 +735,24 @@ html[data-theme="dark"] .brand-on-dark .brand-logo {
     -webkit-backdrop-filter: none;
   }
 }
+
+.welcome-hero-section .welcome-copy { position: relative; z-index: 2; }
+.welcome-hero-section .welcome-scene-wash { background: linear-gradient(90deg, rgba(10,24,30,.78), rgba(10,24,30,.38)); }
+.welcome-hero-section .welcome-logo-card {
+  animation: room-comes-into-focus 760ms cubic-bezier(.2,.72,.2,1) both;
+}
+.welcome-hero-section .welcome-scene-glow {
+  animation: room-glow-drift 16s ease-in-out 800ms infinite alternate;
+}
+@keyframes room-comes-into-focus {
+  from { opacity: 0; translate: 0 14px; }
+  to { opacity: 1; translate: 0 0; }
+}
+@keyframes room-glow-drift {
+  from { transform: translate3d(-1.5%, 0, 0) scale(.98); }
+  to { transform: translate3d(1.5%, 1%, 0) scale(1.02); }
+}
+.welcome-action-hint { font-size: .78em; opacity: .78; margin-left: .55rem; }
+#welcome-view a:focus-visible, #auth-view button:focus-visible, #auth-view a:focus-visible, #app-view button:focus-visible, #app-view a:focus-visible, #modal-backdrop button:focus-visible { outline: 3px solid #f0a45d; outline-offset: 3px; }
+@media (max-width: 600px) { .welcome-action-hint { display: none; } }
+
