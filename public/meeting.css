@@ -98,6 +98,34 @@ body {
 .topbar-invite > span .premium-icon { width: 14px; height: 14px; }
 .aside-close .premium-icon, .modal-close .premium-icon, .board-close .premium-icon { width: 18px; height: 18px; }
 
+/* Reserve enough room for the empty-state SVG's artwork before its copy. */
+.stage-empty {
+  width: min(100% - 32px, 360px);
+  max-width: 360px;
+  gap: 10px;
+}
+.stage-empty .empty-illustration {
+  width: 116px;
+  height: 132px;
+  flex: 0 0 132px;
+}
+.stage-empty .empty-illustration .premium-icon {
+  width: 84px;
+  height: 84px;
+}
+.stage-empty > strong { margin-top: 0; }
+.stage-empty > p {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 550;
+  line-height: 1.5;
+}
+.stage-empty > #empty-invite {
+  min-height: 44px;
+  margin-top: 4px;
+  flex: 0 0 auto;
+}
+
 body {
   background-image:
     radial-gradient(ellipse at 8% 0%, rgba(88, 101, 242, .045), transparent 35%),
