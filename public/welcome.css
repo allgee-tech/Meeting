@@ -105,6 +105,12 @@ html[data-theme="dark"] {
 .welcome-plan-card ul { display: grid; gap: 12px; margin: 0 0 26px; padding: 0; list-style: none; color: var(--welcome-text); font-size: 12px; line-height: 1.5; }
 .welcome-plan-card li::before { content: '✓'; margin-right: 9px; color: var(--welcome-accent); font-weight: 800; }
 .welcome-plan-action { width: 100%; margin-top: auto; justify-content: center; }
+.welcome-pricing-announcement { max-width: 760px; margin: 44px auto 0; padding: 36px; border: 1px solid var(--welcome-line); border-radius: 24px; background: var(--welcome-surface-solid); box-shadow: var(--welcome-shadow); text-align: center; }
+.welcome-coming-soon { display: inline-flex; padding: 8px 12px; border-radius: 999px; background: rgba(88,101,242,.11); color: var(--welcome-accent-dark); font-size: 10px; font-weight: 800; letter-spacing: .12em; }
+.welcome-pricing-announcement > p { margin: 18px auto 0; max-width: 480px; color: var(--welcome-muted); font-size: 14px; line-height: 1.7; }
+.welcome-price-preview { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 27px; }
+.welcome-price-preview span { display: grid; gap: 5px; padding: 14px 8px; border: 1px solid var(--welcome-line); border-radius: 14px; color: var(--welcome-muted); font-size: 12px; }
+.welcome-price-preview strong { color: var(--welcome-text); font-size: 14px; }
 .welcome-pricing-limits { max-width: 820px; margin: 26px auto 0; padding: 18px 21px; border: 1px solid var(--welcome-line); border-radius: 16px; background: var(--welcome-surface); color: var(--welcome-muted); font-size: 12px; line-height: 1.7; }
 .welcome-pricing-limits strong { color: var(--welcome-text); font-size: 13px; }
 .welcome-pricing-limits p { margin: 7px 0 0; }
@@ -633,6 +639,8 @@ html[data-theme="dark"] .brand-on-dark .brand-logo {
 
 @media (max-width: 760px) {
   .welcome-pricing-section { padding: 76px 22px; }
+  .welcome-pricing-announcement { margin-top: 34px; padding: 28px 20px; }
+  .welcome-price-preview { grid-template-columns: 1fr; }
   .welcome-pricing-grid { grid-template-columns: 1fr; max-width: 480px; margin-top: 34px; }
   .welcome-plan-card { padding: 26px 23px 22px; }
   .welcome-nav { width: calc(100% - 36px); min-height: 86px; }
