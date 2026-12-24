@@ -938,6 +938,46 @@ textarea:focus-visible,
 .people-host-controls { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .person-action-button { white-space: nowrap; }
 
+/* Compact icon-first whiteboard toolbar; labels remain available to assistive tech and tooltips. */
+.whiteboard-header {
+  height: auto;
+  min-height: 72px;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  padding-block: 10px;
+}
+.whiteboard-tools {
+  min-width: 0;
+  max-width: calc(100% - 240px);
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+  padding: 6px;
+}
+.board-tool {
+  display: inline-grid;
+  flex: 0 0 40px;
+  width: 40px;
+  height: 40px;
+  place-items: center;
+  font-size: 0;
+}
+.board-tool::after { display: none; }
+.board-tool > .premium-icon { width: 19px; height: 19px; }
+.board-tool-divider { flex: 0 0 1px; }
+.board-extra-tools,
+.board-shape-tools,
+.board-object-tools { flex: 0 0 auto; }
+.board-color-control,
+.board-width-control { flex: 0 0 auto; height: 40px; }
+.board-color-control { width: 40px; }
+.board-width-control { min-width: 88px; font-size: 12px; }
+.board-close { flex: 0 0 40px; width: 40px; height: 40px; }
+.whiteboard-header :focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
 @media (max-width: 760px) {
   .meeting-active .meeting-layout { display: flex; flex-direction: column; height: auto; min-height: calc(100dvh - 58px); overflow: visible; }
   .meeting-active .stage-column { min-height: 58dvh; }
@@ -951,6 +991,17 @@ textarea:focus-visible,
   .whiteboard-header { gap: 8px; padding: 0 12px; }
   .whiteboard-title { min-width: 120px; }
   .board-live { display: none; }
+  .whiteboard-header { align-items: center; }
+  .whiteboard-tools {
+    order: 2;
+    width: 100%;
+    max-width: 100%;
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+  }
+  .board-close { margin-left: auto; }
 }
 
 @media (max-width: 480px) {
