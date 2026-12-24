@@ -7,7 +7,7 @@
   --welcome-line: rgba(83, 101, 159, .16);
   --welcome-accent: #5865f2;
   --welcome-accent-dark: #3b49d5;
-  --welcome-cyan: #22d3ee;
+  --welcome-cyan: #5865f2;
   --welcome-glow: rgba(91, 119, 255, .22);
   --welcome-shadow: 0 28px 80px rgba(38, 57, 117, .16);
 }
@@ -21,7 +21,7 @@ html[data-theme="dark"] {
   --welcome-line: rgba(148, 163, 184, .17);
   --welcome-accent: #8590ff;
   --welcome-accent-dark: #6875ff;
-  --welcome-cyan: #22d3ee;
+  --welcome-cyan: #8590ff;
   --welcome-glow: rgba(69, 91, 219, .22);
   --welcome-shadow: 0 28px 80px rgba(0, 0, 0, .33);
 }
@@ -32,6 +32,7 @@ html[data-theme="dark"] {
   overflow: clip;
   min-height: 100vh;
   min-height: 100svh;
+  max-width: 100%;
   color: var(--welcome-text);
   background: var(--welcome-bg);
   font-family: var(--font-ui);
@@ -212,16 +213,6 @@ html[data-theme="dark"] .welcome-scene-wash {
   filter: blur(4px);
 }
 
-.welcome-scene-grid {
-  position: absolute;
-  inset: 0;
-  opacity: .38;
-  background-image: radial-gradient(var(--welcome-line) .8px, transparent .8px);
-  background-position: center;
-  background-size: 26px 26px;
-  mask-image: linear-gradient(to right, transparent 22%, #000 60%, transparent 100%);
-}
-
 .welcome-orbit {
   position: absolute;
   width: min(56vw, 760px);
@@ -328,7 +319,7 @@ html[data-theme="dark"] .welcome-scene-wash {
 
 .welcome-primary-action {
   border: 1px solid transparent;
-  background: linear-gradient(135deg, var(--welcome-accent), #7181ff 56%, #6871f2);
+  background: linear-gradient(115deg, var(--welcome-accent-dark), var(--welcome-accent) 55%, color-mix(in srgb, var(--welcome-accent), white 12%));
   color: #fff;
   box-shadow: 0 12px 28px rgba(88, 101, 242, .25);
 }
@@ -739,10 +730,12 @@ html[data-theme="dark"] .brand-on-dark .brand-logo {
 .welcome-hero-section .welcome-copy { position: relative; z-index: 2; }
 .welcome-hero-section .welcome-scene-wash { background: linear-gradient(90deg, rgba(10,24,30,.78), rgba(10,24,30,.38)); }
 .welcome-hero-section .welcome-logo-card {
-  animation: room-comes-into-focus 760ms cubic-bezier(.2,.72,.2,1) both;
+  animation: room-comes-into-focus 760ms var(--motion-ease, cubic-bezier(.2,.72,.2,1)) both;
+  will-change: opacity, translate;
 }
 .welcome-hero-section .welcome-scene-glow {
-  animation: room-glow-drift 16s ease-in-out 800ms infinite alternate;
+  animation: room-glow-drift 16s var(--motion-ease, ease-in-out) 800ms infinite alternate;
+  will-change: transform;
 }
 @keyframes room-comes-into-focus {
   from { opacity: 0; translate: 0 14px; }
@@ -798,6 +791,30 @@ html[data-theme="dark"] #welcome-view {
 #welcome-view .welcome-sign-in:active {
   transform: translateY(0);
   box-shadow: inset 3px 4px 9px rgba(30, 42, 75, .13);
+}
+#welcome-view :focus-visible {
+  outline: 3px solid var(--focus-ring, var(--welcome-accent));
+  outline-offset: 3px;
+}
+#welcome-view .welcome-assurance,
+#welcome-view .welcome-visual-caption,
+#welcome-view .welcome-footer,
+#welcome-view .feature-copy p,
+#welcome-view .welcome-pricing-limits {
+  font-weight: 550;
+}
+#join-modal #room-code-input,
+#invite-room-code,
+#guest-room-code,
+#welcome-view .feature-index {
+  font-variant-numeric: slashed-zero tabular-nums;
+}
+@media (max-width: 600px) {
+  #welcome-view .welcome-eyebrow { font-size: 10px; font-weight: 700; }
+  #welcome-view .welcome-visual-caption,
+  #welcome-view .welcome-footer,
+  #welcome-view .feature-copy p { font-size: 11px; }
+  #welcome-view .welcome-hero-actions .button { white-space: nowrap; }
 }
 @media (prefers-reduced-transparency: reduce) {
   #welcome-view .welcome-theme-toggle,
