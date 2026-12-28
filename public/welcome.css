@@ -717,6 +717,50 @@ html[data-theme="dark"] .brand-on-dark .brand-logo {
   }
 }
 
+/* Restrained water-glass and neumorphic material tokens; no ambient glow. */
+:root {
+  --material-glass: rgba(255, 255, 255, .78);
+  --material-glass-edge: rgba(255, 255, 255, .92);
+  --material-raised: 5px 6px 14px rgba(46, 67, 112, .10), -4px -4px 12px rgba(255, 255, 255, .78);
+  --material-inset: inset 2px 2px 5px rgba(46, 67, 112, .10), inset -2px -2px 5px rgba(255, 255, 255, .72);
+}
+html[data-theme="dark"] {
+  --material-glass: rgba(21, 28, 48, .84);
+  --material-glass-edge: rgba(168, 184, 224, .18);
+  --material-raised: 5px 6px 14px rgba(0, 0, 0, .26), -3px -3px 10px rgba(81, 101, 153, .07);
+  --material-inset: inset 2px 2px 5px rgba(0, 0, 0, .22), inset -2px -2px 5px rgba(83, 103, 151, .08);
+}
+:where(.sidebar, .topbar, .meeting-toolbar, .meeting-controls, .meeting-aside,
+  .whiteboard-header, .welcome-nav, .welcome-theme-toggle, .welcome-sign-in,
+  .welcome-secondary-action, .modal-card, .waiting-room-card) {
+  background: var(--material-glass) !important;
+  border: 1px solid var(--material-glass-edge);
+  box-shadow: var(--material-raised) !important;
+  backdrop-filter: blur(12px) saturate(112%) !important;
+  -webkit-backdrop-filter: blur(12px) saturate(112%) !important;
+}
+:where(.panel, .welcome-feature-card, .welcome-pricing-announcement,
+  .welcome-pricing-limits, .quick-action, .control-symbol, .board-tool,
+  .quick-icon, .event-join, .secondary-card) {
+  box-shadow: var(--material-raised) !important;
+  border: 1px solid var(--border);
+}
+:where(.control-button.active .control-symbol, .board-tool.active, .quick-action:active) {
+  box-shadow: var(--material-inset) !important;
+}
+#welcome-view .welcome-feature-card,
+#welcome-view .welcome-pricing-announcement,
+#welcome-view .welcome-pricing-limits { background: var(--material-glass); }
+@media (prefers-reduced-transparency: reduce) {
+  :where(.sidebar, .topbar, .meeting-toolbar, .meeting-controls, .meeting-aside,
+    .whiteboard-header, .welcome-nav, .welcome-theme-toggle, .welcome-sign-in,
+    .welcome-secondary-action, .modal-card, .waiting-room-card) {
+    background: var(--surface) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+}
+
 @media (prefers-reduced-transparency: reduce) {
   .welcome-theme-toggle,
   .welcome-secondary-action,
