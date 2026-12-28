@@ -1,6 +1,7 @@
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
 let updateWelcomeParallax = () => {};
+let updateWelcomeVideo = () => {};
 const REACTION_EMOJIS = { 'thumbs-up': '👍', applause: '👏', heart: '❤️', laugh: '😂', surprised: '😮', sad: '😢', celebrate: '🎉', pray: '🙏' };
 
 const premiumIconPaths = {
@@ -127,6 +128,7 @@ function showAuth(mode = 'register') {
   updateAuthVideo();
   window.scrollTo(0, 0);
   updateWelcomeParallax();
+  updateWelcomeVideo();
   requestAnimationFrame(() => $('#auth-title')?.focus({ preventScroll: true }));
 }
 
@@ -137,6 +139,7 @@ function showWelcome(focus = false) {
   updateAuthVideo();
   window.scrollTo(0, 0);
   updateWelcomeParallax();
+  updateWelcomeVideo();
   if (focus) requestAnimationFrame(() => $('#welcome-title')?.focus({ preventScroll: true }));
 }
 
@@ -161,6 +164,7 @@ function showApp(page = pageFromPath()) {
   $('#app-view').hidden = false;
   updateAuthVideo();
   updateWelcomeParallax();
+  updateWelcomeVideo();
   $('#profile-name').textContent = state.user.name;
   $('#profile-avatar').textContent = state.user.initials;
   $('#topbar-avatar').textContent = state.user.initials;
@@ -2640,10 +2644,31 @@ function initWelcomeParallax() {
   return schedule;
 }
 
+function initWelcomeVideo() {
+  const video = $('.welcome-scene-backdrop');
+  const root = $('#welcome-view');
+  const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+  if (!video || !root) return () => {};
+  const sync = () => {
+    if (root.hidden || document.visibilityState === 'hidden' || reducedMotion?.matches) {
+      video.pause();
+      return;
+    }
+    const playback = video.play();
+    if (playback?.catch) playback.catch(() => {});
+  };
+  document.addEventListener('visibilitychange', sync);
+  if (reducedMotion?.addEventListener) reducedMotion.addEventListener('change', sync);
+  else reducedMotion?.addListener?.(sync);
+  sync();
+  return sync;
+}
+
 async function init() {
   window.MeetingTheme?.sync();
   attachEvents();
   updateWelcomeParallax = initWelcomeParallax();
+  updateWelcomeVideo = initWelcomeVideo();
   const authVideo = $('.auth-art-video');
   const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
   if (authVideo) {
