@@ -910,19 +910,42 @@ function serveStatic(req, res, url) {
   if (relativePath.includes('..')) return send(res, 400, 'Invalid path.');
   const filePath = path.join(PUBLIC_DIR, relativePath.replace(/^[/\\]+/, ''));
   if (!filePath.startsWith(PUBLIC_DIR)) return send(res, 403, 'Forbidden.');
-  fs.readFile(filePath, (error, contents) => {
-    if (error) return send(res, 404, 'Not found.');
-    res.writeHead(200, {
+  fs.stat(filePath, (error, stat) => {
+    if (error || !stat.isFile()) return send(res, 404, 'Not found.');
+    const headers = {
       'Content-Type': mimeTypes[path.extname(filePath).toLowerCase()] || 'application/octet-stream',
       'Cache-Control': 'no-cache',
+      'Accept-Ranges': 'bytes',
       'X-Content-Type-Options': 'nosniff',
       'X-Frame-Options': 'DENY',
       'Referrer-Policy': 'strict-origin-when-cross-origin',
       'Permissions-Policy': 'camera=(self), microphone=(self), display-capture=(self), geolocation=(), payment=()',
       'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' ws: wss:; font-src 'self' data: https://fonts.gstatic.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
       ...(process.env.NODE_ENV === 'production' ? { 'Strict-Transport-Security': 'max-age=31536000; includeSubDomains' } : {}),
-    });
-    res.end(contents);
+    };
+    const range = req.headers.range;
+    const match = typeof range === 'string' && range.match(/^bytes=(\d*)-(\d*)$/);
+    if (match) {
+      let start = match[1] ? Number(match[1]) : null;
+      let end = match[2] ? Number(match[2]) : null;
+      if (start === null && end !== null) { start = Math.max(0, stat.size - end); end = stat.size - 1; }
+      if (start === null) start = 0;
+      if (end === null || end >= stat.size) end = stat.size - 1;
+      if (start >= stat.size || start > end) {
+        res.writeHead(416, { ...headers, 'Content-Range': `bytes */${stat.size}` });
+        return res.end();
+      }
+      res.writeHead(206, {
+        ...headers,
+        'Content-Length': end - start + 1,
+        'Content-Range': `bytes ${start}-${end}/${stat.size}`,
+      });
+      if (req.method === 'HEAD') return res.end();
+      return fs.createReadStream(filePath, { start, end }).pipe(res);
+    }
+    res.writeHead(200, { ...headers, 'Content-Length': stat.size });
+    if (req.method === 'HEAD') return res.end();
+    fs.createReadStream(filePath).pipe(res);
   });
 }
 

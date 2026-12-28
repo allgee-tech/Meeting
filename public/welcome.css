@@ -914,6 +914,17 @@ html[data-theme="dark"] {
 
 .welcome-hero-section .welcome-copy { position: relative; z-index: 2; }
 .welcome-hero-section .welcome-scene-wash { background: linear-gradient(90deg, rgba(10,24,30,.78), rgba(10,24,30,.38)); }
+.welcome-hero-section .welcome-scene-backdrop {
+  opacity: .68;
+  filter: saturate(.82) brightness(.88);
+}
+.welcome-hero-section .welcome-scene-wash {
+  background: linear-gradient(90deg, rgba(10,24,30,.48), rgba(10,24,30,.16) 62%, rgba(10,24,30,.28));
+}
+html[data-theme="dark"] .welcome-hero-section .welcome-scene-backdrop {
+  opacity: .68;
+  filter: saturate(.88) brightness(.72);
+}
 .welcome-hero-section .welcome-logo-card {
   animation: room-comes-into-focus 760ms var(--motion-ease, cubic-bezier(.2,.72,.2,1)) both;
   will-change: opacity, translate;
