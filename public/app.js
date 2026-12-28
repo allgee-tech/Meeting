@@ -31,6 +31,14 @@ const premiumIconPaths = {
   line: '<path d="M5 19 19 5"/>',
   rectangle: '<rect x="4" y="5" width="16" height="14" rx="1"/>',
   circle: '<circle cx="12" cy="12" r="7.5"/>',
+  check: '<path d="m5 12 4.5 4.5L19 7"/>',
+  calendar: '<rect x="3.5" y="5" width="17" height="16" rx="2"/><path d="M7.5 3v4M16.5 3v4M3.5 10h17"/>',
+  video: '<rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3"/>',
+  message: '<path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H6l-3 2v-9.5A7.5 7.5 0 0 1 10.5 4H12a8 8 0 0 1 8 7.5Z"/><path d="M8 11h8M8 14h5"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/>',
+  file: '<path d="M13 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10Z"/><path d="M13 3v7h7"/>',
+  mic: '<rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0m-7 7v3m-4 0h8"/>',
+  'mic-off': '<path d="M9 9V6a3 3 0 0 1 5.8-1M15 10v2a3 3 0 0 1-5.4 1.8M5 11a7 7 0 0 0 11.6 5.3M19 11a7 7 0 0 1-.4 2.3M12 18v3m-4 0h8M3 3l18 18"/>',
 };
 
 function premiumIcon(name) {
@@ -43,13 +51,20 @@ function upgradePremiumIcons() {
     '.button-arrow': 'arrow-up-right', '.button-play': 'play', '.quick-action>b': 'arrow-up-right',
     '.link-button span': 'arrow-right', '.tip-link b': 'arrow-up-right', '.event-join span': 'arrow-up-right',
     '.date-button span': 'arrow-up-right', '.button-white-outline span': 'arrow-up-right',
-    '.welcome-primary-action > span, .welcome-secondary-action > span': 'arrow-up-right', '.welcome-assurance > span': 'sparkles',
+    '.welcome-primary-action > span[aria-hidden="true"], .welcome-secondary-action > span[aria-hidden="true"]': 'arrow-up-right', '.welcome-assurance > span': 'check',
     '.topbar-invite > span': 'plus', '.add-person': 'plus', '.attach-button': 'paperclip', '.send-button': 'send',
     '.back-home': 'arrow-left', '.aside-close': 'x', '.modal-close': 'x', '.board-close': 'x',
     '.chat-more': 'more', '.workspace-more': 'more', '.profile-dots': 'more', '.help-button': 'help',
     '.security-icon': 'lock', '.mini-lock': 'lock', '.people-lock': 'lock', '.chat-encryption span': 'lock', '.secure-pill > span': 'lock',
     '.board-icon': 'grid', '#board-pen': 'pen', '#board-erase': 'eraser', '#board-clear': 'trash',
-    '.quick-icon-green': 'plus', '.quick-icon-lilac': 'pen', '.quick-spark': 'sparkles', '.chat-welcome-icon': 'sparkles', '.modal-icon': 'sparkles',
+    '.quick-icon-green': 'video', '.quick-icon-lilac': 'pen', '.quick-icon-peach': 'file', '.chat-welcome-icon': 'message',
+    '.quick-spark': 'calendar', '.modal-icon': 'info', '.security-check, .security-list > div > span': 'check',
+    '.plus-icon, .new-meeting-button .plus-icon': 'plus', '.home-intro .wave': 'video',
+    '.nav-label-spaced > button': 'plus',
+    '.upcoming-card-icon': 'calendar', '.board-hint > span': 'info',
+    '#meeting-security > b': 'check',
+    '#invite-modal .modal-icon': 'arrow-up-right', '#profile-modal .modal-icon': 'person',
+    '#join-modal .modal-icon': 'arrow-right', '#leave-modal .modal-icon': 'arrow-left',
   };
   for (const [selector, name] of Object.entries(groups)) {
     $$(selector).forEach((element) => {
@@ -629,7 +644,7 @@ function createRoomCard(room, compact = false) {
   meta.append(created, people, artifacts); info.append(titleRow, owner, meta);
   const join = document.createElement('button'); join.className = 'event-join'; join.type = 'button'; join.dataset.joinRoomId = room.id;
   join.append(document.createTextNode('Join '));
-  const arrow = document.createElement('span'); arrow.textContent = '↗'; join.append(arrow);
+  const arrow = document.createElement('span'); arrow.innerHTML = premiumIcon('arrow-up-right'); join.append(arrow);
   article.append(dateBox, info, join); return article;
 }
 
@@ -1294,7 +1309,7 @@ function connectRoomSocket() {
       Object.assign(peer, participant);
       const tile = $(`[data-peer-id="${CSS.escape(participant.id)}"]`);
       const mic = $('.mic-status', tile);
-      if (mic) mic.textContent = participant.micOn === false ? '×' : '♫';
+      if (mic) mic.innerHTML = premiumIcon(participant.micOn === false ? 'mic-off' : 'mic');
       tile?.classList.toggle('screen-share-tile', participant.screenSharing === true);
       updateMeetingUI();
     });
@@ -1383,7 +1398,7 @@ function renderRemoteTile(peer, stream) {
     const placeholder = document.createElement('div'); placeholder.className = 'tile-placeholder';
     placeholder.innerHTML = `<span class="premium-avatar-placeholder" aria-hidden="true">${premiumIcon('person')}</span>`;
     const label = document.createElement('div'); label.className = 'tile-label';
-    label.innerHTML = `<span class="mic-status">${peer.micOn === false ? '×' : '♫'}</span><span>${escapeHtml(peer.name)}</span><span class="tile-speaking-dot"></span>`;
+    label.innerHTML = `<span class="mic-status">${premiumIcon(peer.micOn === false ? 'mic-off' : 'mic')}</span><span>${escapeHtml(peer.name)}</span><span class="tile-speaking-dot"></span>`;
     tile.append(video, placeholder, label);
     $('#stage-grid').append(tile);
   } else {
@@ -1432,7 +1447,7 @@ function updateMeetingUI() {
   $('#toggle-mic').setAttribute('aria-pressed', String(state.micOn));
   $('#toggle-mic').setAttribute('aria-label', state.micOn ? 'Mute microphone' : 'Unmute microphone');
   $('#toggle-mic small').textContent = state.micOn ? 'Mute' : 'Unmute';
-  $('#local-mic-status').textContent = state.micOn ? '♫' : '×';
+  $('#local-mic-status').innerHTML = premiumIcon(state.micOn ? 'mic' : 'mic-off');
   $('#toggle-camera').classList.toggle('off', !state.cameraOn);
   $('#toggle-camera').classList.toggle('active', state.cameraOn);
   $('#toggle-camera').setAttribute('aria-pressed', String(state.cameraOn));
@@ -1518,7 +1533,7 @@ function renderPeople() {
       raisedHands.forEach((person) => {
         const raisedRow = document.createElement('div');
         raisedRow.className = 'person-row raised-hand-row';
-        raisedRow.innerHTML = `<span class="raised-hand-mark" aria-hidden="true">✋</span><span class="person-copy"><strong>${escapeHtml(person.name)}</strong><small>Wants to speak</small></span>`;
+        raisedRow.innerHTML = `<span class="raised-hand-mark" aria-hidden="true">${premiumIcon('hand')}</span><span class="person-copy"><strong>${escapeHtml(person.name)}</strong><small>Wants to speak</small></span>`;
         list.append(raisedRow);
       });
     }
@@ -1596,7 +1611,7 @@ function ensureInteractionControls() {
   hand.innerHTML = `<span class="control-symbol" aria-hidden="true">${premiumIcon('hand')}</span><small>Raise hand</small>`;
   const reactions = document.createElement('div');
   reactions.className = 'reaction-control';
-  reactions.innerHTML = `<button class="control-button control-standard" id="toggle-reactions" type="button" aria-expanded="false" aria-controls="reaction-menu"><span class="control-symbol" aria-hidden="true">${premiumIcon('sparkles')}</span><small>React</small></button><div class="reaction-menu" id="reaction-menu" hidden role="menu"><button type="button" data-reaction="thumbs-up" role="menuitem" aria-label="Thumbs up">👍</button><button type="button" data-reaction="applause" role="menuitem" aria-label="Applause">👏</button><button type="button" data-reaction="heart" role="menuitem" aria-label="Heart">❤️</button><button type="button" data-reaction="laugh" role="menuitem" aria-label="Laugh">😂</button></div>`;
+  reactions.innerHTML = `<button class="control-button control-standard" id="toggle-reactions" type="button" aria-expanded="false" aria-controls="reaction-menu"><span class="control-symbol" aria-hidden="true">${premiumIcon('thumbs-up')}</span><small>React</small></button><div class="reaction-menu" id="reaction-menu" hidden role="menu"><button type="button" data-reaction="thumbs-up" role="menuitem" aria-label="Thumbs up">👍</button><button type="button" data-reaction="applause" role="menuitem" aria-label="Applause">👏</button><button type="button" data-reaction="heart" role="menuitem" aria-label="Heart">❤️</button><button type="button" data-reaction="laugh" role="menuitem" aria-label="Laugh">😂</button></div>`;
   hand.className = 'reaction-hand-action';
   hand.setAttribute('role', 'menuitem');
   hand.innerHTML = `<span class="reaction-menu-icon"><span class="reaction-emoji">✋</span>${premiumIcon('hand')}</span><span><strong>Raise hand</strong><small>Ask to speak</small></span>`;
@@ -2593,71 +2608,8 @@ function openProfile() {
 }
 
 function initWelcomeParallax() {
-  const root = $('#welcome-view');
-  if (!root) return () => {};
-  const layers = $$('[data-parallax-speed]', root);
-  const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
-  const positions = new WeakMap(layers.map((layer) => [layer, 0]));
-  let frame = 0;
-
-  const render = () => {
-    frame = 0;
-    if (root.hidden || reducedMotion?.matches) {
-      layers.forEach((layer) => {
-        layer.style.removeProperty('translate');
-        positions.set(layer, 0);
-      });
-      return;
-    }
-
-    const viewportWidth = window.innerWidth;
-    const compact = viewportWidth <= 760;
-    const maxOffset = compact
-      ? Math.max(20, Math.min(40, viewportWidth * 0.075))
-      : Math.max(72, Math.min(118, viewportWidth * 0.082));
-    const easing = compact ? 0.38 : 0.26;
-    const centerY = window.innerHeight / 2;
-    let needsAnotherFrame = false;
-    const sectionRects = new Map();
-
-    const targets = layers.map((layer) => {
-      const section = layer.closest('[data-parallax-section]') || root;
-      let rect = sectionRects.get(section);
-      if (!rect) {
-        rect = section.getBoundingClientRect();
-        sectionRects.set(section, rect);
-      }
-      const speed = Number.parseFloat(layer.dataset.parallaxSpeed) || 0;
-      const distance = (centerY - (rect.top + rect.height / 2)) * speed;
-      const target = Math.max(-maxOffset, Math.min(maxOffset, distance));
-      return { layer, target };
-    });
-
-    targets.forEach(({ layer, target }) => {
-      const current = positions.get(layer) || 0;
-      const next = Math.abs(target - current) < 0.5
-        ? target
-        : current + ((target - current) * easing);
-
-      positions.set(layer, next);
-      layer.style.translate = `0 ${Math.round(next * 100) / 100}px`;
-      if (Math.abs(target - next) >= 0.5) needsAnotherFrame = true;
-    });
-
-    if (needsAnotherFrame) schedule();
-  };
-
-  const schedule = () => {
-    if (!frame) frame = window.requestAnimationFrame(render);
-  };
-
-  window.addEventListener('scroll', schedule, { passive: true });
-  window.addEventListener('resize', schedule);
-  window.addEventListener('orientationchange', schedule, { passive: true });
-  if (reducedMotion?.addEventListener) reducedMotion.addEventListener('change', schedule);
-  else reducedMotion?.addListener?.(schedule);
-  schedule();
-  return schedule;
+  // Decorative scroll-linked motion is intentionally disabled for a stable, focused interface.
+  return () => {};
 }
 
 async function init() {

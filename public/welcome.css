@@ -766,6 +766,99 @@ html[data-theme="dark"] .brand-on-dark .brand-logo {
   font-variant-numeric: slashed-zero tabular-nums;
 }
 
+/* Product-grade effects: quiet surfaces, no ambient motion or glass blur. */
+:where(.sidebar, .topbar, .meeting-toolbar, .meeting-controls, .panel,
+  .meeting-aside, .modal-card, .whiteboard-header, .welcome-nav,
+  .welcome-feature-card, .welcome-pricing-announcement, .welcome-pricing-limits,
+  .auth-panel, .auth-card-wrap, .quick-action, .waiting-room-card) {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+:where(.sidebar, .topbar, .meeting-toolbar, .meeting-controls, .panel,
+  .meeting-aside, .modal-card, .whiteboard-header, .welcome-feature-card,
+  .welcome-pricing-announcement, .welcome-pricing-limits, .auth-card-wrap,
+  .waiting-room-card, .reaction-menu, .toast) {
+  box-shadow: 0 2px 8px rgba(30, 45, 90, .07) !important;
+}
+#welcome-view .welcome-hero-section,
+#welcome-view .welcome-closing-section {
+  background: #1c2948;
+}
+#welcome-view .welcome-features-section {
+  background: var(--welcome-bg);
+}
+#welcome-view .welcome-hero-section,
+#welcome-view .welcome-closing-section,
+#welcome-view .welcome-features-section,
+#welcome-view .welcome-pricing-section {
+  filter: none;
+}
+#welcome-view :where(.welcome-feature-card, .welcome-theme-toggle, .welcome-sign-in,
+  .welcome-primary-action, .welcome-secondary-action, .panel, .quick-action,
+  .control-symbol, .modal-card, .meeting-controls) {
+  border-radius: 10px;
+  transition: color .14s ease, background-color .14s ease, border-color .14s ease;
+}
+#welcome-view :where(.welcome-feature-card:hover, .welcome-theme-toggle:hover,
+  .welcome-sign-in:hover, .welcome-secondary-action:hover, .quick-action:hover) {
+  transform: none;
+  box-shadow: none;
+}
+#welcome-view .welcome-feature-card,
+#welcome-view .welcome-pricing-announcement,
+#welcome-view .welcome-pricing-limits {
+  background: var(--welcome-surface-solid);
+  border-color: var(--welcome-line);
+}
+.auth-panel { background: var(--surface); }
+.modal-backdrop, .waiting-room-overlay { backdrop-filter: none; -webkit-backdrop-filter: none; }
+.meeting-controls, .meeting-toolbar, .meeting-aside, .panel, .modal-card {
+  border-color: var(--border);
+}
+.welcome-hero-section *, .welcome-closing-section *, .auth-shell * {
+  animation: none !important;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :where(button, a, .welcome-feature-card) { scroll-behavior: auto; }
+}
+
+/* Motion-forward, but only where movement communicates a state change. */
+@media (prefers-reduced-motion: no-preference) {
+  .nav-item,
+  .quick-action,
+  .aside-tab,
+  .board-tool,
+  .button,
+  .modal-close {
+    transition: color 160ms var(--motion-ease), background-color 160ms var(--motion-ease),
+      border-color 160ms var(--motion-ease), box-shadow 160ms var(--motion-ease),
+      transform 160ms var(--motion-ease);
+  }
+  .nav-item:hover { transform: translateX(2px); }
+  .quick-action:hover { transform: translateY(-1px); }
+  .button:active, .board-tool:active, .modal-close:active { transform: scale(.98); }
+  .modal-card:not([hidden]),
+  .waiting-room-card:not([hidden]) {
+    animation: interface-panel-in 180ms var(--motion-ease) both;
+  }
+  #home-page:not([hidden]),
+  .secondary-page:not([hidden]) {
+    animation: interface-page-in 180ms var(--motion-ease) both;
+  }
+  @keyframes interface-panel-in {
+    from { opacity: 0; transform: translateY(5px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  @keyframes interface-page-in {
+    from { opacity: .7; transform: translateY(3px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nav-item, .quick-action, .aside-tab, .board-tool, .button, .modal-close,
+  .modal-card, #home-page, .secondary-page { transition: none !important; animation: none !important; }
+}
+
 .welcome-hero-section .welcome-copy { position: relative; z-index: 2; }
 .welcome-hero-section .welcome-scene-wash { background: linear-gradient(90deg, rgba(10,24,30,.78), rgba(10,24,30,.38)); }
 .welcome-hero-section .welcome-logo-card {
