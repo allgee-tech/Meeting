@@ -103,6 +103,16 @@ body {
   width: min(100% - 32px, 360px);
   max-width: 360px;
   gap: 10px;
+  /* Keep live camera imagery from visually colliding with the empty-state copy. */
+  padding: clamp(18px, 3vw, 28px);
+  box-sizing: border-box;
+  border: 1px solid rgba(255, 255, 255, .72);
+  border-radius: 20px;
+  background: rgba(13, 22, 34, .76);
+  color: #fff;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, .24), inset 0 1px 0 rgba(255, 255, 255, .12);
+  -webkit-backdrop-filter: blur(18px) saturate(125%);
+  backdrop-filter: blur(18px) saturate(125%);
 }
 .stage-empty .empty-illustration {
   width: 116px;
@@ -119,7 +129,11 @@ body {
   font-size: 12px;
   font-weight: 550;
   line-height: 1.5;
+  color: rgba(255, 255, 255, .82);
+  text-wrap: balance;
 }
+html[data-theme] .stage-area .stage-empty > p { color: rgba(255, 255, 255, .82); }
+.stage-empty > strong { text-wrap: balance; }
 .stage-empty > #empty-invite {
   min-height: 44px;
   margin-top: 4px;
