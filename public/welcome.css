@@ -727,6 +727,45 @@ html[data-theme="dark"] .brand-on-dark .brand-logo {
   }
 }
 
+/* Quiet, editorial treatment: remove decorative glow, orbit and sparkle motifs. */
+.welcome-scene-glow,
+.welcome-orbit,
+.welcome-scene-star,
+.welcome-section-glow,
+.welcome-visual-halo,
+.welcome-orbit-mark,
+.closing-orb,
+.auth-orb,
+.auth-shell::before,
+.auth-shell::after { display: none !important; }
+
+#welcome-view .welcome-hero-section {
+  background: linear-gradient(118deg, #17213D 0%, #202D52 58%, #26365F 100%);
+}
+#welcome-view .welcome-scene-wash {
+  background: linear-gradient(90deg, rgba(13, 20, 39, .72), rgba(13, 20, 39, .18) 62%, rgba(13, 20, 39, .36));
+}
+#welcome-view .welcome-features-section {
+  background: linear-gradient(180deg, var(--welcome-surface-solid), color-mix(in srgb, var(--welcome-surface-solid) 92%, var(--welcome-accent) 8%));
+}
+#welcome-view .welcome-closing-section {
+  background: linear-gradient(122deg, #17213D 0%, #202D52 58%, #26365F 100%);
+}
+#auth-view::before,
+#auth-view::after { display: none !important; }
+.quick-index {
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  color: var(--muted);
+  background: var(--surface-muted);
+  font: 700 11px/1 var(--font-ui);
+  font-variant-numeric: slashed-zero tabular-nums;
+}
+
 .welcome-hero-section .welcome-copy { position: relative; z-index: 2; }
 .welcome-hero-section .welcome-scene-wash { background: linear-gradient(90deg, rgba(10,24,30,.78), rgba(10,24,30,.38)); }
 .welcome-hero-section .welcome-logo-card {

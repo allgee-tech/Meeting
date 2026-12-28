@@ -5,21 +5,20 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <link rel="icon" type="image/svg+xml" href="/favicon.svg">
   <meta name="theme-color" content="#F8FAFC">
-  <meta name="theme-color" content="#F8FAFC">
   <meta name="description" content="A calm, secure space for your team to meet and make progress together.">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Meeting">
   <meta property="og:locale" content="en_US">
   <meta property="og:title" content="Meeting — Meet with more clarity">
   <meta property="og:description" content="A calm, secure space for your team to meet and make progress together.">
-  <meta property="og:image" content="/assets/meeting-welcome-photo.jpg">
+  <meta property="og:image" content="/assets/meeting-welcome-showcase.png">
   <meta property="og:image:alt" content="A welcoming space for clear video meetings and shared ideas">
-  <meta property="og:image:width" content="2000">
-  <meta property="og:image:height" content="1264">
+  <meta property="og:image:width" content="1600">
+  <meta property="og:image:height" content="1000">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Meeting — Meet with more clarity">
   <meta name="twitter:description" content="A calm, secure space for your team to meet and make progress together.">
-  <meta name="twitter:image" content="/assets/meeting-welcome-photo.jpg">
+  <meta name="twitter:image" content="/assets/meeting-welcome-showcase.png">
   <meta name="twitter:image:alt" content="A welcoming space for clear video meetings and shared ideas">
   <title>Meeting | Meet with more clarity</title>
   <script src="/theme.js"></script>
@@ -52,11 +51,6 @@
       <div class="welcome-scene" aria-hidden="true">
         <img class="welcome-scene-backdrop" src="/assets/meeting-welcome-photo.jpg" alt="" width="2000" height="1264" fetchpriority="high" data-parallax-speed="-0.035">
         <div class="welcome-scene-wash"></div>
-        <div class="welcome-scene-glow" data-parallax-speed="-0.12"></div>
-        <div class="welcome-orbit welcome-orbit-back" data-parallax-speed="0.18"></div>
-        <div class="welcome-orbit welcome-orbit-front" data-parallax-speed="-0.13"></div>
-        <span class="welcome-scene-star star-one" data-parallax-speed="0.24"></span>
-        <span class="welcome-scene-star star-two" data-parallax-speed="-0.2"></span>
       </div>
       <div class="welcome-hero-inner">
         <div class="welcome-copy">
@@ -81,7 +75,6 @@
     </section>
 
     <section id="welcome-features" class="welcome-features-section" data-parallax-section aria-labelledby="welcome-features-title">
-      <div class="welcome-section-glow" data-parallax-speed="-0.11" aria-hidden="true"></div>
       <div class="welcome-section-heading">
         <p class="welcome-eyebrow"><span></span> A MORE NATURAL WAY TO MEET</p>
         <h2 id="welcome-features-title">Everything a good<br>conversation <em>needs.</em></h2>
@@ -127,8 +120,6 @@
     </section>
 
     <section class="welcome-closing-section" data-parallax-section aria-labelledby="welcome-closing-title">
-      <div class="closing-orb closing-orb-one" data-parallax-speed="-0.16" aria-hidden="true"></div>
-      <div class="closing-orb closing-orb-two" data-parallax-speed="0.12" aria-hidden="true"></div>
       <div class="welcome-closing-card">
         <p class="welcome-eyebrow"><span></span> MAKE ROOM FOR WHAT'S NEXT</p>
         <h2 id="welcome-closing-title">Your next good<br>conversation starts <em>here.</em></h2>
@@ -164,7 +155,6 @@
         </div>
       </div>
       <div class="auth-art-footer"><span>Made for the moments that matter.</span><span>01 / 03</span></div>
-      <div class="auth-orb auth-orb-one"></div><div class="auth-orb auth-orb-two"></div>
     </section>
 
     <section class="auth-panel">
@@ -241,7 +231,7 @@
         <div class="home-columns">
           <section class="panel upcoming-panel"><div class="section-heading"><div><span class="eyebrow">RECENT ACTIVITY</span><h3>Meeting history</h3></div><button class="link-button" id="view-all-meetings">View history <span>→</span></button></div><div id="home-room-list" class="home-room-list"><div class="secondary-empty"><strong>Loading your rooms…</strong><p>Your meeting history will appear here.</p></div></div></section>
           <aside class="home-side-column">
-            <section class="panel quick-start-panel"><div class="section-heading"><div><span class="eyebrow">QUICK START</span><h3>Jump right in</h3></div><span class="quick-spark">✳</span></div><button class="quick-action" id="quick-new"><span class="quick-icon quick-icon-green">◉</span><span><strong>New meeting</strong><small>Start a room instantly</small></span><b>↗</b></button><form id="dashboard-join-form" class="dashboard-join-form"><label for="dashboard-room-code">Join a meeting</label><div><input id="dashboard-room-code" autocomplete="off" placeholder="Enter meeting code" maxlength="12" autocapitalize="characters" required><button type="submit" aria-label="Join meeting">Join <span aria-hidden="true">↗</span></button></div></form><button class="quick-action" id="quick-board"><span class="quick-icon quick-icon-lilac">▤</span><span><strong>Open a whiteboard</strong><small>Start a shared canvas</small></span><b>↗</b></button></section>
+            <section class="panel quick-start-panel"><div class="section-heading"><div><span class="eyebrow">QUICK START</span><h3>Jump right in</h3></div><span class="quick-index" aria-hidden="true">01</span></div><button class="quick-action" id="quick-new"><span class="quick-icon quick-icon-green">◉</span><span><strong>New meeting</strong><small>Start a room instantly</small></span><b>↗</b></button><form id="dashboard-join-form" class="dashboard-join-form"><label for="dashboard-room-code">Join a meeting</label><div><input id="dashboard-room-code" autocomplete="off" placeholder="Enter meeting code" maxlength="12" autocapitalize="characters" required><button type="submit" aria-label="Join meeting">Join <span aria-hidden="true">↗</span></button></div></form><button class="quick-action" id="quick-board"><span class="quick-icon quick-icon-lilac">▤</span><span><strong>Open a whiteboard</strong><small>Start a shared canvas</small></span><b>↗</b></button></section>
             <section class="panel tip-panel upcoming-card"><div class="upcoming-card-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M16 2v4M8 2v4M3 10h18M8 14h3m-3 3h7"/></svg></div><div><span class="eyebrow">UP NEXT</span><h3>Upcoming meetings</h3><p class="upcoming-empty-copy">No meetings scheduled. Start a room whenever your team is ready.</p><button class="tip-link upcoming-start" id="upcoming-start" type="button">Start a meeting <b>↗</b></button></div></section>
           </aside>
         </div>

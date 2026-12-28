@@ -660,3 +660,24 @@ body { min-height: 100vh; min-height: 100svh; }
 @media (max-width: 700px) {
   :where(.welcome-copy, .welcome-section-heading) { text-wrap: pretty; }
 }
+
+/* Cross-site guardrails: keep interactive layouts legible and inside the viewport. */
+html, body { max-width: 100%; overflow-x: clip; }
+:where(button, .button, [role="button"]) { white-space: nowrap; }
+:where(button, a, input, select, textarea, [tabindex]):focus-visible {
+  outline: 3px solid var(--focus-ring);
+  outline-offset: 3px;
+}
+:where(small, .eyebrow, .welcome-eyebrow, .welcome-meta, .stage-footnote) {
+  font-weight: 600;
+}
+:where(code, kbd, samp, pre) { font-variant-numeric: slashed-zero tabular-nums; }
+:where(.app-shell, .app-main, .page-content, .meeting-layout, .stage-column, .stage-area, .meeting-aside) {
+  min-width: 0;
+}
+:where(.auth-shell, .auth-art, .welcome-page, .meeting-page, .whiteboard-modal) {
+  min-height: 100svh;
+}
+:where(.welcome-feature-card, .welcome-hero, .welcome-closing-card, .panel, .meeting-aside) {
+  isolation: isolate;
+}
