@@ -2608,8 +2608,36 @@ function openProfile() {
 }
 
 function initWelcomeParallax() {
-  // Decorative scroll-linked motion is intentionally disabled for a stable, focused interface.
-  return () => {};
+  const root = $('#welcome-view');
+  if (!root) return () => {};
+  const layers = $$('[data-parallax-speed]', root);
+  const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+  let frame = 0;
+
+  const render = () => {
+    frame = 0;
+    for (const layer of layers) {
+      if (root.hidden || reducedMotion?.matches) {
+        layer.style.removeProperty('translate');
+        continue;
+      }
+      const section = layer.closest('[data-parallax-section]') || root;
+      const speed = Number.parseFloat(layer.dataset.parallaxSpeed) || 0;
+      const sectionCenter = section.getBoundingClientRect().top + section.offsetHeight / 2;
+      const offset = Math.max(-24, Math.min(24, (window.innerHeight / 2 - sectionCenter) * speed));
+      layer.style.translate = `0 ${Math.round(offset * 10) / 10}px`;
+    }
+  };
+  const schedule = () => {
+    if (!frame) frame = window.requestAnimationFrame(render);
+  };
+  window.addEventListener('scroll', schedule, { passive: true });
+  window.addEventListener('resize', schedule);
+  window.addEventListener('orientationchange', schedule, { passive: true });
+  if (reducedMotion?.addEventListener) reducedMotion.addEventListener('change', schedule);
+  else reducedMotion?.addListener?.(schedule);
+  schedule();
+  return schedule;
 }
 
 async function init() {
